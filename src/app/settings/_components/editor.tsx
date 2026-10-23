@@ -4,13 +4,13 @@ import { useState } from 'react';
 
 import type { JSX } from 'react';
 
-type Props = {
+type Properties = {
     email: string;
     name: string;
     onProfileUpdate: (name: string) => Promise<void>;
 };
 
-export default function ProfileEditor({ email, name, onProfileUpdate }: Props): JSX.Element {
+export default function ProfileEditor({ email, name, onProfileUpdate }: Properties): JSX.Element {
     const [nameInput, setNameInput] = useState<string | undefined>();
     const [isSaving, setIsSaving] = useState(false);
     return (

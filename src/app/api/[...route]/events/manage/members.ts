@@ -46,7 +46,7 @@ function parseCsv(text: string): string[][] {
         if (char === '"') {
             if (inQuotes && text[index + 1] === '"') {
                 current += '"';
-                // eslint-disable-next-line sonarjs/updated-loop-counter
+
                 index += 1;
             } else {
                 inQuotes = !inQuotes;
@@ -54,7 +54,7 @@ function parseCsv(text: string): string[][] {
         } else if (char === ',' && !inQuotes) {
             pushCell();
         } else if ((char === '\n' || char === '\r') && !inQuotes) {
-            // eslint-disable-next-line sonarjs/updated-loop-counter
+
             if (char === '\r' && text[index + 1] === '\n') index += 1;
             pushRow();
         } else {
