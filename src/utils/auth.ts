@@ -277,6 +277,10 @@ function getRevokedJwtKey(token: string): string {
 export async function verifyJwt(token: string): Promise<JwtPayload> {
     const secret = new TextEncoder().encode(await getEnvironmentValueOrThrow('JWT_SECRET'));
     const { payload } = await jwtVerify(token, secret);
+    // 用途を限定したトークン（出欠登録用トークンなど）をログインセッションとして扱わない
+    if (payload.scope !== undefined) {
+        throw new Error('Scoped token cannot be used as a session');
+    }
     const redis = await getRedisClient();
     if (await redis.exists(getRevokedJwtKey(token))) {
         throw new Error('JWT has been revoked');
@@ -316,6 +320,85 @@ export async function getJwtFromCookieStore(): Promise<JwtPayload | null> {
             return null;
         }
     } else {
+        return null;
+    }
+}
+
+
+/** 出欠登録用トークンを保持するCookieの名前 */
+export const ATTENDANCE_TOKEN_COOKIE = 'attendance_token';
+
+/** 出欠登録用トークンの有効期間（秒） */
+export const ATTENDANCE_TOKEN_TTL_SECONDS = 60 * 60 * 24;
+
+/**
+ * 出欠登録用トークンのペイロード。
+ *
+ * メール内の認証URLから発行され、特定のイベントの情報表示と出欠登録にのみ使用できる。
+ * 共有名簿や管理機能などには使用できない。
+ */
+type AttendanceTokenPayload = JWTPayload & {
+    scope: 'attendance',
+    user: JwtUserContent,
+    eventId: string,
+};
+
+
+/**
+ * 出欠登録用トークンを発行する。
+ *
+ * @param content - 対象のユーザーとイベント
+ * @returns トークンとそのペイロード
+ */
+export async function issueAttendanceToken(
+    content: { user: JwtUserContent; eventId: string },
+): Promise<[string, AttendanceTokenPayload]> {
+    const secret = new TextEncoder().encode(await getEnvironmentValueOrThrow('JWT_SECRET'));
+    const now = new Date(Date.now());
+    const payload = {
+        scope: 'attendance',
+        user: content.user,
+        eventId: content.eventId,
+    } as const satisfies AttendanceTokenPayload;
+    const token = await new SignJWT(payload)
+        .setProtectedHeader({ alg: 'HS256' })
+        .setIssuedAt(now)
+        .setExpirationTime(new Date(now.getTime() + 1000 * ATTENDANCE_TOKEN_TTL_SECONDS))
+        .sign(secret);
+    return [token, payload];
+}
+
+
+/**
+ * 出欠登録用トークンを検証する。
+ *
+ * @param token - 出欠登録用トークン
+ * @param eventId - アクセス対象のイベントID（トークンの対象イベントと一致する必要がある）
+ * @returns トークンのペイロード
+ */
+export async function verifyAttendanceToken(token: string, eventId: string): Promise<AttendanceTokenPayload> {
+    const secret = new TextEncoder().encode(await getEnvironmentValueOrThrow('JWT_SECRET'));
+    const { payload } = await jwtVerify(token, secret);
+    if (payload.scope !== 'attendance' || payload.eventId !== eventId) {
+        throw new Error('Attendance token is not valid for this event');
+    }
+    return payload as unknown as AttendanceTokenPayload;
+}
+
+
+/**
+ * Next.jsのCookieストアから、指定したイベントに対する出欠登録用トークンを取得する。
+ *
+ * @param eventId - アクセス対象のイベントID
+ * @returns トークンのペイロード、またはnull（存在しないか検証に失敗した場合）
+ */
+export async function getAttendanceTokenFromCookieStore(eventId: string): Promise<AttendanceTokenPayload | null> {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(ATTENDANCE_TOKEN_COOKIE)?.value;
+    if (!token) return null;
+    try {
+        return await verifyAttendanceToken(token, eventId);
+    } catch {
         return null;
     }
 }

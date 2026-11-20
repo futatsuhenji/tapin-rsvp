@@ -1,0 +1,71 @@
+// SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+
+import { getPrismaClient } from '@/lib/prisma';
+import { buildAttendanceRespondPath } from '@/utils/attendance';
+import { ATTENDANCE_TOKEN_COOKIE, ATTENDANCE_TOKEN_TTL_SECONDS, issueAttendanceToken } from '@/utils/auth';
+
+import type { NextRequest } from 'next/server';
+
+
+/**
+ * 認証後のリダイレクト先を決定する。
+ *
+ * オープンリダイレクトを防ぐため、トークンの対象イベントに関するページ（出欠の登録・イベントページ）のみを許可し、
+ * それ以外はイベントページとする。
+ *
+ * @param redirectUrl - 指定されたリダイレクト先
+ * @param groupId - 対象イベントのグループID
+ * @param eventId - 対象イベントのID
+ * @returns リダイレクト先のパス
+ */
+function resolveRedirectPath(redirectUrl: string | undefined, groupId: string, eventId: string): string {
+    const eventPage = `/event/${encodeURIComponent(groupId)}/${encodeURIComponent(eventId)}`;
+    const allowed = [
+        eventPage,
+        buildAttendanceRespondPath({ groupId, eventId, action: 'attend' }),
+        buildAttendanceRespondPath({ groupId, eventId, action: 'absence' }),
+    ];
+    return redirectUrl && allowed.includes(redirectUrl) ? redirectUrl : eventPage;
+}
+
+
+// メール内のリンクから開かれるため、Server ActionではなくRoute Handlerとして提供する。
+export async function GET(request: NextRequest) {
+    const parsed = z.object({ token: z.string().min(1), redirectUrl: z.string().optional() })
+        .safeParse(Object.fromEntries(request.nextUrl.searchParams));
+    if (!parsed.success) return NextResponse.json({ message: 'Invalid parameters' }, { status: 400 });
+    const { token, redirectUrl } = parsed.data;
+
+    const prisma = await getPrismaClient();
+    const attendance = await prisma.attendance.findUnique({
+        where: { secret: token },
+        select: {
+            eventId: true,
+            event: { select: { groupId: true } },
+            user: { select: { id: true, email: true } },
+        },
+    });
+    if (!attendance) return NextResponse.json({ message: 'Invalid or expired link' }, { status: 404 });
+
+    // イベント情報の表示と出欠登録にのみ使用できるトークンを発行する（ログインセッションとは別に管理する）
+    const [attendanceToken] = await issueAttendanceToken({
+        user: attendance.user,
+        eventId: attendance.eventId,
+    });
+    const response = new NextResponse(null, {
+        status: 302,
+        headers: { Location: resolveRedirectPath(redirectUrl, attendance.event.groupId, attendance.eventId) },
+    });
+    response.cookies.set(ATTENDANCE_TOKEN_COOKIE, attendanceToken, {
+        maxAge: ATTENDANCE_TOKEN_TTL_SECONDS,
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        // メールのリンク（他サイトからの遷移）を経由したリダイレクト先でも送信されるよう Lax とする
+        sameSite: 'lax',
+    });
+    return response;
+}
