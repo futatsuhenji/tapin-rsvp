@@ -82,3 +82,54 @@ export function resolveColumnIndex(value: string, header?: string[]): number | n
 
     return null;
 }
+
+
+/** 表計算ソフトで数式として解釈されうる先頭文字 */
+const FORMULA_PREFIXES = ['=', '+', '-', '@', '\t', '\r'];
+
+type CsvCell = string | number | boolean | null | undefined;
+
+
+/**
+ * CSVのセルを文字列化する。
+ *
+ * ユーザー入力に由来する値が表計算ソフトで数式として実行されないよう（CSVインジェクション対策）、
+ * 数式として解釈されうる文字で始まる文字列には先頭に `'` を付与する。
+ *
+ * @param value - セルの値
+ * @returns エスケープ済みのセル
+ */
+function toCsvCell(value: CsvCell): string {
+    if (value === null || value === undefined) return '""';
+    let text = String(value);
+    if (typeof value === 'string' && FORMULA_PREFIXES.some((prefix) => text.startsWith(prefix))) {
+        text = `'${text}`;
+    }
+    return `"${text.replaceAll('"', '""')}"`;
+}
+
+
+/**
+ * 行の配列からCSV（RFC 4180準拠、CRLF改行）を生成する。
+ *
+ * Excelで文字化けしないよう、先頭にBOMを付与する。
+ *
+ * @param rows - 行の配列（先頭行をヘッダーとして扱う場合はヘッダーを含める）
+ * @returns CSV文字列
+ */
+export function buildCsv(rows: CsvCell[][]): string {
+    return `\uFEFF${rows.map((row) => row.map((cell) => toCsvCell(cell)).join(',')).join('\r\n')}\r\n`;
+}
+
+
+/**
+ * `Content-Disposition` ヘッダーの値を生成する。日本語のファイル名にも対応する（RFC 6266 / RFC 5987）。
+ *
+ * @param filename - ダウンロード時のファイル名
+ * @param fallback - `filename*` に対応しないクライアント向けのASCIIのファイル名
+ * @returns ヘッダーの値
+ */
+export function buildContentDisposition(filename: string, fallback: string): string {
+    const safeName = filename.replaceAll(/[\\/:*?"<>|\r\n]/g, '_');
+    return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(safeName)}`;
+}
