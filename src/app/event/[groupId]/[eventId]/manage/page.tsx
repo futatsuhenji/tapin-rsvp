@@ -15,8 +15,11 @@ import {
     importMembers,
     removeMember,
 } from './actions';
-import type { AttendanceStatus, FeeData, ImportSummary, ManageData } from './actions';
+import type { AttendanceStatus, Attendee, FeeData, ImportSummary, ManageData } from './actions';
 import { sendInvitation } from './invitation/actions';
+
+/** 画面表示用のステータス（未回答のうち招待メールを開封済みのものを `OPENED` とする） */
+type DisplayStatus = AttendanceStatus | 'OPENED';
 
 type FetchState = 'idle' | 'loading' | 'error';
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
@@ -39,10 +42,17 @@ function formatPercent(value: number): string {
     return `${(normalized * 100).toFixed(1)}%`;
 }
 
-function badgeColor(status: AttendanceStatus): string {
+function toDisplayStatus(attendee: Pick<Attendee, 'status' | 'isMailOpened'>): DisplayStatus {
+    return attendee.status === 'UNANSWERED' && attendee.isMailOpened ? 'OPENED' : attendee.status;
+}
+
+function badgeColor(status: DisplayStatus): string {
     switch (status) {
         case 'PRESENCE': {
             return 'bg-green-100 text-green-800 border-green-200';
+        }
+        case 'OPENED': {
+            return 'bg-sky-100 text-sky-800 border-sky-200';
         }
         case 'PRESENCE_PARTIALLY': {
             return 'bg-amber-100 text-amber-800 border-amber-200';
@@ -356,7 +366,13 @@ export default function EventManagePage() {
                         <SummaryRow label="出席" value={data.attendance.presence} total={data.attendance.total} color="bg-green-500" />
                         <SummaryRow label="遅刻・早退" value={data.attendance.partial} total={data.attendance.total} color="bg-amber-500" />
                         <SummaryRow label="欠席" value={data.attendance.absence} total={data.attendance.total} color="bg-red-500" />
-                        <SummaryRow label="参加申込者" value={data.attendance.unanswered} total={data.attendance.total} color="bg-gray-400" />
+                        <SummaryRow label="開封" value={data.attendance.opened} total={data.attendance.total} color="bg-sky-500" />
+                        <SummaryRow
+                            label="参加申込者"
+                            value={data.attendance.unanswered - data.attendance.opened}
+                            total={data.attendance.total}
+                            color="bg-gray-400"
+                        />
                     </div>
                 </div>
             </section>
@@ -540,8 +556,8 @@ export default function EventManagePage() {
                                     <td className="px-4 py-2 font-medium text-gray-900">{attendee.name}</td>
                                     <td className="px-4 py-2 text-gray-700">{attendee.email}</td>
                                     <td className="px-4 py-2">
-                                        <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${badgeColor(attendee.status)}`}>
-                                            {statusLabel(attendee.status)}
+                                        <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${badgeColor(toDisplayStatus(attendee))}`}>
+                                            {statusLabel(toDisplayStatus(attendee))}
                                         </span>
                                     </td>
                                     <td className="px-4 py-2 text-gray-700">{attendee.comment ?? '—'}</td>
@@ -601,10 +617,13 @@ function FeeStat({ label, value, tone }: { label: string; value: string; tone?: 
     );
 }
 
-function statusLabel(status: AttendanceStatus): string {
+function statusLabel(status: DisplayStatus): string {
     switch (status) {
         case 'PRESENCE': {
             return '出席';
+        }
+        case 'OPENED': {
+            return '開封';
         }
         case 'PRESENCE_PARTIALLY': {
             return '遅刻・早退';
