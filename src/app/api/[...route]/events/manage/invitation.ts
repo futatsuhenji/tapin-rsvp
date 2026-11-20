@@ -30,7 +30,7 @@ function htmlToText(html: string): string {
 }
 
 function appendTrackingPicture(html: string, logoUrl: string): string {
-    const logo = `<img src="${logoUrl}" alt="Tap'in logo" style="display:block;margin:24px auto 0;width:160px;height:auto;" />`;
+    const logo = `<img src="${logoUrl}" alt="Tap'n logo" style="display:block;margin:24px auto 0;width:160px;height:auto;" />`;
     return `${html}${logo}`;
 }
 
@@ -233,7 +233,7 @@ const app = new Hono()
                                 : undefined);
 
                             const fromAddress = smtpSetting
-                                ? `${smtpSetting.fromName?.trim() || 'Tap\'in出欠'} <${smtpSetting.fromEmail?.trim() || smtpSetting.user}>`
+                                ? `${smtpSetting.fromName?.trim() || 'Tap\'n出欠'} <${smtpSetting.fromEmail?.trim() || smtpSetting.user}>`
                                 : await getDefaultMailFrom();
 
                             const escapeHtml = (text: string) =>

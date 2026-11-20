@@ -10,7 +10,7 @@ export default function Page() {
                 <section className="rounded-lg border border-gray-200 bg-white p-8 shadow-sm">
                     <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
                         <div className="space-y-3">
-                            <p className="text-sm font-semibold text-blue-600">Tap&apos;in 出欠</p>
+                            <p className="text-sm font-semibold text-blue-600">Tap&apos;n出欠</p>
                             <h1 className="text-3xl font-semibold text-gray-900">出欠管理をシンプルに。</h1>
                             <p className="text-sm text-gray-600">
                                 グループ作成、イベント出欠収集、メール招待をワンストップで。パスワードレスのメールリンクで安全にログインできます。

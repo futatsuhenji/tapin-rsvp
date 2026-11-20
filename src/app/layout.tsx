@@ -19,7 +19,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-    title: 'Tap\'in出欠',
+    title: 'Tap\'n出欠',
     description: 'イベントの出欠管理を楽々に。Web上のエディタで招待メールを作成・送信。参加者はメール内のボタンをワンクリックするだけ！ 出欠の集計も一瞬。当日の受付や会費徴収までサポート！',
 };
 

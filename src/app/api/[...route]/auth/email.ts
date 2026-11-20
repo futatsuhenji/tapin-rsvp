@@ -20,14 +20,14 @@ const app = new Hono()
             const { email, redirectUrl } = c.req.valid('json');
             const token = await getEmailVerificationToken(email);
             await transporter.sendMail({
-                from: `Tap'in出欠 <${await getEnvironmentValueOrThrow('SMTP_USER')}>`,
+                from: `Tap'n出欠 <${await getEnvironmentValueOrThrow('SMTP_USER')}>`,
                 to: email,
-                subject: '【Tap\'in出欠】メールアドレス認証',
+                subject: '【Tap\'n出欠】メールアドレス認証',
                 html: `
                     <!DOCTYPE html>
                     <html lang="ja">
                         <body>
-                            <p>Tap'in出欠をご利用いただき、ありがとうございます。</p>
+                            <p>Tap'n出欠をご利用いただき、ありがとうございます。</p>
                             <p>以下のリンクをクリックして、メールアドレスの認証を完了してください。</p>
                             <p><a href="${process.env.NEXT_PUBLIC_APP_URL!}/api/auth/email/verify?token=${token}${redirectUrl ? `&redirectUrl=${encodeURIComponent(redirectUrl)}` : ''}">メールアドレスを認証する</a></p>
                             <p>このリンクの有効期限は5分間です。</p>

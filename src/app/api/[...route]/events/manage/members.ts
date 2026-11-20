@@ -290,7 +290,7 @@ const app = new Hono()
                     : undefined);
 
                 const fromAddress = smtpSetting
-                    ? `${smtpSetting.fromName?.trim() || 'Tap\'in出欠'} <${smtpSetting.fromEmail?.trim() || smtpSetting.user}>`
+                    ? `${smtpSetting.fromName?.trim() || 'Tap\'n出欠'} <${smtpSetting.fromEmail?.trim() || smtpSetting.user}>`
                     : await getDefaultMailFrom();
 
                 // eslint-disable-next-line unicorn/consistent-function-scoping
@@ -522,7 +522,7 @@ const app = new Hono()
                         const text = `${event.eventMail.content || ''}\n\n出席: ${attendLink}\n欠席: ${absenceLink}`;
 
                         await transporter.sendMail({
-                            from: `Tap'in出欠 <${await getEnvironmentValueOrThrow('SMTP_USER')}>`,
+                            from: `Tap'n出欠 <${await getEnvironmentValueOrThrow('SMTP_USER')}>`,
                             to: user.email,
                             subject: event.eventMail.title,
                             html: `<!DOCTYPE html><html lang="ja"><body>${html}</body></html>`,
@@ -651,7 +651,7 @@ const app = new Hono()
                         : undefined);
 
                     const fromAddress = smtpSetting
-                        ? `${smtpSetting.fromName?.trim() || 'Tap\'in出欠'} <${smtpSetting.fromEmail?.trim() || smtpSetting.user}>`
+                        ? `${smtpSetting.fromName?.trim() || 'Tap\'n出欠'} <${smtpSetting.fromEmail?.trim() || smtpSetting.user}>`
                         : await getDefaultMailFrom();
 
                     // eslint-disable-next-line unicorn/consistent-function-scoping, sonarjs/no-identical-functions

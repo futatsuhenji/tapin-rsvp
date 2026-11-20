@@ -215,7 +215,7 @@ const app = new Hono()
                         // Fire-and-forget so the API response is not delayed by email sending.
                         transporter
                             .sendMail({
-                                from: `Tap'in出欠 <${await getEnvironmentValueOrThrow('SMTP_USER')}>`,
+                                from: `Tap'n出欠 <${await getEnvironmentValueOrThrow('SMTP_USER')}>`,
                                 to: attendance.user.email,
                                 subject: '会費領収書のご案内',
                                 text: `${attendance.user.name ?? ''} 様\n\nイベント「${event.name}」の会費を領収しました。\n領収金額: ${receipted} 円${remainingText}\n領収日時: ${receiptAtText}\n\n本メールにお心当たりがない場合はこのまま破棄してください。`,

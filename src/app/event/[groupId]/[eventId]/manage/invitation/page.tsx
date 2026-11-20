@@ -513,7 +513,7 @@ export default function EventInvitationPage() {
                                         onChange={(e) => setSmtpSetting((previous) => ({ ...previous, fromName: e.target.value }))}
                                         disabled={mode === 'view' || isSending || isSaving}
                                         className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100 disabled:border-gray-200 disabled:text-gray-500"
-                                        placeholder="Tap'in出欠"
+                                        placeholder="Tap'n出欠"
                                     />
                                 </div>
                                 <div>

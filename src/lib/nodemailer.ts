@@ -53,5 +53,5 @@ export async function getMailTransporter(config?: MailTransportConfig): Promise<
 
 export async function getDefaultMailFrom(): Promise<string> {
     const user = await getEnvironmentValueOrThrow('SMTP_USER');
-    return `Tap'in出欠 <${user}>`;
+    return `Tap'n出欠 <${user}>`;
 }

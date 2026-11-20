@@ -38,9 +38,9 @@ export const sendAttendanceConfirmationMail = async ({
     const editUrl = `${origin}/event/${groupId}/${eventId}?token=${token}`;
 
     await transporter.sendMail({
-        from: `"Tap'in出欠" <${await getEnvironmentValueOrThrow('SMTP_USER')}>`,
+        from: `"Tap'n出欠" <${await getEnvironmentValueOrThrow('SMTP_USER')}>`,
         to,
-        subject: `【Tap'in出欠】「${eventName}」回答控え`,
+        subject: `【Tap'n出欠】「${eventName}」回答控え`,
         html: `
 <!DOCTYPE html>
 <html lang="ja">
@@ -65,7 +65,7 @@ export const sendAttendanceConfirmationMail = async ({
 <body>
     <div class="container">
         <div class="header">
-            <h1>Tap'in出欠</h1>
+            <h1>Tap'n出欠</h1>
         </div>
         <div class="content">
             <p>${userName} 様</p>
@@ -90,7 +90,7 @@ export const sendAttendanceConfirmationMail = async ({
             </div>
         </div>
         <div class="footer">
-            &copy; Tap'in出欠 - シンプルな出欠管理ツール
+            &copy; Tap'n出欠 - シンプルな出欠管理ツール
         </div>
     </div>
 </body>
