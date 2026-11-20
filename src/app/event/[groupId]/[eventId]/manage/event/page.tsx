@@ -213,8 +213,11 @@ export default function EventEditPage() {
                                             disabled={disabled || invitationSent}
                                             className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                                         />
-                                        <span>参加者同士でリストを閲覧できるようにする</span>
+                                        <span>出席者同士で、出席者の一覧（氏名）を閲覧できるようにする</span>
                                     </label>
+                                    <p className="mt-1 text-sm text-gray-500">
+                                        有効にすると、招待メールにその旨が自動で記載されます。招待メールの送信後は変更できません。
+                                    </p>
                                     {invitationSent && (
                                         <p className="mt-1 text-sm text-gray-500">招待メール送信済みのため、この設定は編集できません</p>
                                     )}

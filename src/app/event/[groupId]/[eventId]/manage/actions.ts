@@ -13,6 +13,7 @@ import { buildAttendanceLink } from '@/utils/attendance';
 import { parseCsv, resolveColumnIndex } from '@/utils/csv';
 import { getEnvironmentValueOrThrow } from '@/utils/environ';
 import { textToHtml } from '@/utils/eventMail';
+import { getVisitorListSharingNotice } from '@/utils/visitorListSharing';
 
 import type { ActionResult } from '@/utils/action';
 
@@ -430,6 +431,7 @@ export async function importMembers(groupId: string, eventId: string, form: Form
             where: { id: eventId },
             select: {
                 registrationEndsAt: true,
+                allowVisitorListSharing: true,
                 eventMail: { select: { title: true, content: true } },
             },
         });
@@ -437,6 +439,8 @@ export async function importMembers(groupId: string, eventId: string, form: Form
         if (event.registrationEndsAt && event.registrationEndsAt < new Date()) {
             return failure('回答期限を過ぎています');
         }
+
+        const sharingNotice = getVisitorListSharingNotice(event.allowVisitorListSharing);
 
         const mailSent = event.eventMail
             ? (await tx.attendance.count({ where: { eventId, attendance: { not: null } } })) > 0
@@ -488,6 +492,7 @@ export async function importMembers(groupId: string, eventId: string, form: Form
                 const html = `
                     <div style="font-size:14px;line-height:1.6;">
                         ${textToHtml(event.eventMail.content || '')}
+                        ${sharingNotice.html}
                         <div style="margin-top:16px;display:flex;gap:12px;align-items:center;">
                             ${button('出席', attendLink, '#2563eb')}
                             ${button('欠席', absenceLink, '#dc2626')}
@@ -500,7 +505,7 @@ export async function importMembers(groupId: string, eventId: string, form: Form
                     to: user.email,
                     subject: event.eventMail.title,
                     html: `<!DOCTYPE html><html lang="ja"><body>${html}</body></html>`,
-                    text: `${event.eventMail.content || ''}\n\n出席: ${attendLink}\n欠席: ${absenceLink}`,
+                    text: `${event.eventMail.content || ''}${sharingNotice.text}\n\n出席: ${attendLink}\n欠席: ${absenceLink}`,
                 });
 
                 await tx.attendance.update({

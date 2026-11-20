@@ -11,11 +11,13 @@ import RichMailEditor from '@/components/richMailEditor';
 
 import { plainTextToDocument } from '@/hooks/useRichMailEditor';
 import { htmlToPlainText } from '@/utils/mailText';
+import { VISITOR_LIST_SHARING_NOTICE } from '@/utils/visitorListSharing';
 import type { JSONContent } from '@tiptap/react';
 
 import {
     createInvitation,
     getInvitation,
+    getVisitorListSharing,
     getSmtpSetting,
     saveSmtpSetting,
     sendInvitation,
@@ -87,6 +89,7 @@ export default function EventInvitationPage() {
     });
     const [smtpState, setSmtpState] = useState<SaveState>('idle');
     const [smtpError, setSmtpError] = useState('');
+    const [visitorListSharing, setVisitorListSharing] = useState(false);
 
     const canEdit = mode !== 'view';
 
@@ -129,6 +132,15 @@ export default function EventInvitationPage() {
             }));
         } catch (e) {
             console.error('Failed to fetch SMTP setting:', e);
+        }
+    };
+
+    const loadSharingSetting = async () => {
+        if (!groupId || !eventId) return;
+        try {
+            setVisitorListSharing(await getVisitorListSharing(groupId, eventId));
+        } catch (e) {
+            console.error('Failed to fetch event:', e);
         }
     };
 
@@ -319,6 +331,7 @@ export default function EventInvitationPage() {
         if (groupId && eventId) {
             fetchMail();
             void loadSmtpSetting();
+            void loadSharingSetting();
         }
     }, [groupId, eventId]);
 
@@ -437,6 +450,12 @@ export default function EventInvitationPage() {
                             <p className="mt-2 text-sm text-amber-700">過去に高度な編集で保存されています。編集は「高度な編集」を使用してください。</p>
                         )}
                     </section>
+
+                    {visitorListSharing && (
+                        <p className="mt-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
+                            参加者一覧の共有が有効なため、送信する招待メールには「{VISITOR_LIST_SHARING_NOTICE}」と自動で記載されます。
+                        </p>
+                    )}
 
                     <section className="mt-10 rounded-md border border-gray-200 bg-gray-50 p-5">
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

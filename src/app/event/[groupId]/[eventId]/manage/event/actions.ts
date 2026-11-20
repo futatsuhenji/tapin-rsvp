@@ -104,6 +104,19 @@ export async function updateEvent(groupId: string, eventId: string, update: Even
 
     const { registrationEndsAt, startsAt, endsAt, ...rest } = parsed.data;
     const prisma = await getPrismaClient();
+    // 参加者一覧の共有の有無は招待メールに明記するため、招待メールの送信後は変更できない
+    if (parsed.data.allowVisitorListSharing !== undefined) {
+        const current = await prisma.event.findUniqueOrThrow({
+            where: { id: eventId },
+            select: { allowVisitorListSharing: true },
+        });
+        if (
+            parsed.data.allowVisitorListSharing !== current.allowVisitorListSharing
+            && (await prisma.attendance.count({ where: { eventId, attendance: { not: null } } })) > 0
+        ) {
+            return failure('招待メールの送信後は参加者一覧の共有設定を変更できません');
+        }
+    }
     await prisma.event.update({
         where: { id: eventId },
         data: {
