@@ -10,9 +10,19 @@ import type { PrismaClient } from '@/generated/prisma/client';
 import type { TransactionClient } from '@/lib/prisma';
 
 
+/** メールの送信元（トランスポートとFromアドレス） */
+export type MailSender = {
+    transporter: Transporter;
+    from: string;
+    /** 送信完了後に呼び出し、イベント独自のSMTPサーバーへの接続を閉じる */
+    close: () => void;
+};
+
+
 /**
  * イベントのSMTP設定に応じたメール送信手段と送信元アドレスを取得する。
  * SMTP設定がない場合は既定の設定を用いる。
+ * イベント独自のSMTP設定を用いる場合は、使用後に `close()` で接続を閉じること。
  *
  * @param prisma - Prismaクライアントまたはトランザクションクライアント
  * @param eventId - イベントID
@@ -21,7 +31,7 @@ import type { TransactionClient } from '@/lib/prisma';
 export async function getEventMailSender(
     prisma: PrismaClient | TransactionClient,
     eventId: string,
-): Promise<{ transporter: Transporter; from: string }> {
+): Promise<MailSender> {
     const smtpSetting = await prisma.eventSmtpSetting.findUnique({
         where: { eventId },
         select: {
@@ -36,17 +46,23 @@ export async function getEventMailSender(
     });
 
     if (!smtpSetting) {
-        return { transporter: await getMailTransporter(), from: await getDefaultMailFrom() };
+        return {
+            transporter: await getMailTransporter(),
+            from: await getDefaultMailFrom(),
+            close: () => {}, // 既定のトランスポートは共有しているため閉じない
+        };
     }
 
+    const transporter = await getMailTransporter({
+        host: smtpSetting.host,
+        port: smtpSetting.port,
+        secure: smtpSetting.secure,
+        auth: { user: smtpSetting.user, pass: smtpSetting.password },
+    });
     return {
-        transporter: await getMailTransporter({
-            host: smtpSetting.host,
-            port: smtpSetting.port,
-            secure: smtpSetting.secure,
-            auth: { user: smtpSetting.user, pass: smtpSetting.password },
-        }),
+        transporter,
         from: `${smtpSetting.fromName?.trim() || 'Tap\'n出欠'} <${smtpSetting.fromEmail?.trim() || smtpSetting.user}>`,
+        close: () => transporter.close(),
     };
 }
 

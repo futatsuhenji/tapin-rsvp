@@ -9,6 +9,7 @@ import { AttendanceType } from '@/generated/prisma/enums';
 import { getPrismaClient } from '@/lib/prisma';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { getEventMailSender, textToHtml } from '@/utils/eventMail';
+import { sendMails } from '@/utils/mailSender';
 
 import type { PrismaClient } from '@/generated/prisma/client';
 import type { ActionResult } from '@/utils/action';
@@ -67,7 +68,7 @@ async function collectRecipients(
  * @param title - 件名
  * @param content - 本文
  * @param target - 送信対象（全員・参加予定者・参加者）
- * @returns 送信件数
+ * @returns 送信件数と、送信に失敗した件数
  */
 export async function sendMemberMail(
     groupId: string,
@@ -75,7 +76,7 @@ export async function sendMemberMail(
     title: string,
     content: string,
     target: MailTarget,
-): Promise<ActionResult<number>> {
+): Promise<ActionResult<{ recipients: number; failed: number }>> {
     await requireEventManager(groupId, eventId);
     const parsed = z.object({
         title: z.string().trim().min(1),
@@ -98,18 +99,17 @@ export async function sendMemberMail(
     const recipients = await collectRecipients(prisma, eventId, parsed.data.target);
     if (recipients.size === 0) return failure('送信対象がありません');
 
-    const { transporter, from } = await getEventMailSender(prisma, eventId);
+    const sender = await getEventMailSender(prisma, eventId);
     const html = `<!DOCTYPE html><html lang="ja"><body><div style="font-size:14px;line-height:1.7;">${textToHtml(parsed.data.content, 12)}</div></body></html>`;
 
-    for (const recipient of recipients.values()) {
-        await transporter.sendMail({
-            from,
-            to: recipient.email,
-            subject: parsed.data.title,
-            text: parsed.data.content,
-            html,
-        });
-    }
+    const result = await sendMails(
+        sender,
+        [...recipients.values()].map((recipient) => ({
+            key: recipient.email,
+            message: { to: recipient.email, subject: parsed.data.title, text: parsed.data.content, html },
+        })),
+    ).finally(() => sender.close());
 
-    return success(recipients.size);
+    if (result.sent.length === 0) return failure('メールの送信に失敗しました');
+    return success({ recipients: result.sent.length, failed: result.failed.length });
 }

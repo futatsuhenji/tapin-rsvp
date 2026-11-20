@@ -6,13 +6,12 @@
 import { z } from 'zod';
 
 import { AttendanceType } from '@/generated/prisma/enums';
-import { getMailTransporter } from '@/lib/nodemailer';
 import { getPrismaClient } from '@/lib/prisma';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { buildAttendanceLink } from '@/utils/attendance';
 import { parseCsv, resolveColumnIndex } from '@/utils/csv';
-import { getEnvironmentValueOrThrow } from '@/utils/environ';
-import { textToHtml } from '@/utils/eventMail';
+import { getEventMailSender, textToHtml } from '@/utils/eventMail';
+import { sendMails } from '@/utils/mailSender';
 
 import type { ActionResult } from '@/utils/action';
 
@@ -77,6 +76,8 @@ export type ImportSummary = {
     createdUsers: number;
     createdAttendances: number;
     mailed: number;
+    /** 招待メールの送信に失敗した件数 */
+    mailFailed: number;
     skipped: {
         empty: number;
         invalidEmail: number;
@@ -421,27 +422,25 @@ export async function importMembers(groupId: string, eventId: string, form: Form
     const { rows: parsedRows, dataRows, skipped } = parsed.data;
 
     const prisma = await getPrismaClient();
-    const transporter = await getMailTransporter();
-    const from = `Tap'n出欠 <${await getEnvironmentValueOrThrow('SMTP_USER')}>`;
     const origin = process.env.NEXT_PUBLIC_APP_URL!;
 
-    return await prisma.$transaction(async (tx) => {
-        const event = await tx.event.findUniqueOrThrow({
-            where: { id: eventId },
-            select: {
-                registrationEndsAt: true,
-                eventMail: { select: { title: true, content: true } },
-            },
-        });
+    const event = await prisma.event.findUniqueOrThrow({
+        where: { id: eventId },
+        select: {
+            registrationEndsAt: true,
+            eventMail: { select: { title: true, content: true } },
+        },
+    });
+    if (event.registrationEndsAt && event.registrationEndsAt < new Date()) {
+        return failure('回答期限を過ぎています');
+    }
 
-        if (event.registrationEndsAt && event.registrationEndsAt < new Date()) {
-            return failure('回答期限を過ぎています');
-        }
+    const mailSent = event.eventMail
+        ? (await prisma.attendance.count({ where: { eventId, attendance: { not: null } } })) > 0
+        : false;
 
-        const mailSent = event.eventMail
-            ? (await tx.attendance.count({ where: { eventId, attendance: { not: null } } })) > 0
-            : false;
-
+    // 参加者の登録のみをトランザクションで行い、メール送信はコミット後に行う
+    const registration = await prisma.$transaction(async (tx) => {
         const existingUsers = await tx.user.findMany({
             where: { email: { in: parsedRows.map((row) => row.email) } },
             select: { id: true, email: true, name: true },
@@ -449,13 +448,13 @@ export async function importMembers(groupId: string, eventId: string, form: Form
         const userByEmail = new Map(existingUsers.map((user) => [user.email.toLowerCase(), user]));
         const existingAttendances = await tx.attendance.findMany({
             where: { eventId, userId: { in: existingUsers.map((user) => user.id) } },
-            select: { userId: true, secret: true },
+            select: { userId: true, secret: true, attendance: true },
         });
-        const secretByUserId = new Map(existingAttendances.map((attendance) => [attendance.userId, attendance.secret]));
+        const attendanceByUserId = new Map(existingAttendances.map((attendance) => [attendance.userId, attendance]));
 
         let createdUsers = 0;
         let createdAttendances = 0;
-        let mailed = 0;
+        const mailTargets: Array<{ userId: string; email: string; secret: string }> = [];
 
         for (const row of parsedRows) {
             let user = userByEmail.get(row.email.toLowerCase());
@@ -468,59 +467,79 @@ export async function importMembers(groupId: string, eventId: string, form: Form
                 createdUsers += 1;
             }
 
-            let secret = secretByUserId.get(user.id);
-            if (!secret) {
-                const attendance = await tx.attendance.create({
+            let attendance = attendanceByUserId.get(user.id);
+            if (!attendance) {
+                attendance = await tx.attendance.create({
                     data: { eventId, userId: user.id },
-                    select: { secret: true },
+                    select: { userId: true, secret: true, attendance: true },
                 });
-                secret = attendance.secret;
-                secretByUserId.set(user.id, secret);
+                attendanceByUserId.set(user.id, attendance);
                 createdAttendances += 1;
             }
 
-            if (event.eventMail && mailSent) {
-                const attendLink = buildAttendanceLink({ origin, groupId, eventId, token: secret, action: 'attend' });
-                const absenceLink = buildAttendanceLink({ origin, groupId, eventId, token: secret, action: 'absence' });
-                const button = (label: string, href: string, color: string) =>
-                    `<a href="${href}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:${color};color:#fff;text-decoration:none;font-weight:600;">${label}</a>`;
-
-                const html = `
-                    <div style="font-size:14px;line-height:1.6;">
-                        ${textToHtml(event.eventMail.content || '')}
-                        <div style="margin-top:16px;display:flex;gap:12px;align-items:center;">
-                            ${button('出席', attendLink, '#2563eb')}
-                            ${button('欠席', absenceLink, '#dc2626')}
-                        </div>
-                    </div>
-                `;
-
-                await transporter.sendMail({
-                    from,
-                    to: user.email,
-                    subject: event.eventMail.title,
-                    html: `<!DOCTYPE html><html lang="ja"><body>${html}</body></html>`,
-                    text: `${event.eventMail.content || ''}\n\n出席: ${attendLink}\n欠席: ${absenceLink}`,
-                });
-
-                await tx.attendance.update({
-                    where: { eventId_userId: { eventId, userId: user.id } },
-                    data: { attendance: AttendanceType.UNANSWERED },
-                });
-
-                mailed += 1;
+            // 招待メールを未送信の参加者のみに送る（回答済みの参加者の回答を上書きしない）
+            if (mailSent && attendance.attendance === null) {
+                mailTargets.push({ userId: user.id, email: user.email, secret: attendance.secret });
             }
         }
 
-        return success<ImportSummary>({
-            dataRows,
-            validRows: parsedRows.length,
-            processed: parsedRows.length,
-            createdUsers,
-            createdAttendances,
-            mailed,
-            skipped,
-            mailSent,
+        return { createdUsers, createdAttendances, mailTargets };
+    });
+
+    let mailed = 0;
+    let mailFailed = 0;
+
+    if (event.eventMail && registration.mailTargets.length > 0) {
+        const eventMail = event.eventMail;
+        const button = (label: string, href: string, color: string) =>
+            `<a href="${href}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:${color};color:#fff;text-decoration:none;font-weight:600;">${label}</a>`;
+
+        const jobs = registration.mailTargets.map((target) => {
+            const attendLink = buildAttendanceLink({ origin, groupId, eventId, token: target.secret, action: 'attend' });
+            const absenceLink = buildAttendanceLink({ origin, groupId, eventId, token: target.secret, action: 'absence' });
+
+            const html = `
+                <div style="font-size:14px;line-height:1.6;">
+                    ${textToHtml(eventMail.content || '')}
+                    <div style="margin-top:16px;display:flex;gap:12px;align-items:center;">
+                        ${button('出席', attendLink, '#2563eb')}
+                        ${button('欠席', absenceLink, '#dc2626')}
+                    </div>
+                </div>
+            `;
+            return {
+                key: target.userId,
+                message: {
+                    to: target.email,
+                    subject: eventMail.title,
+                    html: `<!DOCTYPE html><html lang="ja"><body>${html}</body></html>`,
+                    text: `${eventMail.content || ''}\n\n出席: ${attendLink}\n欠席: ${absenceLink}`,
+                },
+            };
         });
+
+        const sender = await getEventMailSender(prisma, eventId);
+        const result = await sendMails(sender, jobs).finally(() => sender.close());
+
+        if (result.sent.length > 0) {
+            await prisma.attendance.updateMany({
+                where: { eventId, userId: { in: result.sent }, attendance: null },
+                data: { attendance: AttendanceType.UNANSWERED },
+            });
+        }
+        mailed = result.sent.length;
+        mailFailed = result.failed.length;
+    }
+
+    return success<ImportSummary>({
+        dataRows,
+        validRows: parsedRows.length,
+        processed: parsedRows.length,
+        createdUsers: registration.createdUsers,
+        createdAttendances: registration.createdAttendances,
+        mailed,
+        mailFailed,
+        skipped,
+        mailSent,
     });
 }

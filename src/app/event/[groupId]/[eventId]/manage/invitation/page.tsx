@@ -243,6 +243,9 @@ export default function EventInvitationPage() {
         try {
             const result = await sendInvitation(groupId, eventId);
             if (result.ok) {
+                if (result.data.failed > 0) {
+                    alert(`${result.data.failed}件のメール送信に失敗しました。時間をおいて再送してください。`);
+                }
                 // 高度な編集で作成したメールは、送信後もリッチエディタのプレビューで本文を表示する
                 setMode('view');
             } else {

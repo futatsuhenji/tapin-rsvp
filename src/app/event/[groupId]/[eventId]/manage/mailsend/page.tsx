@@ -49,7 +49,12 @@ export default function MailSendManagePage() {
                 return;
             }
 
-            setResult({ ok: true, message: 'メールを送信しました' });
+            setResult({
+                ok: true,
+                message: sendResult.data.failed > 0
+                    ? `メールを送信しました（${sendResult.data.failed}件は送信に失敗しました）`
+                    : 'メールを送信しました',
+            });
             setContent('');
         } catch (e) {
             console.error('Failed to send mail', e);

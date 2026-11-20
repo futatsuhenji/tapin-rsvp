@@ -10,13 +10,16 @@ import { Prisma } from '@/generated/prisma/client';
 import { PrismaClientKnownRequestError, getPrismaClient } from '@/lib/prisma';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { buildAttendanceLink } from '@/utils/attendance';
+import { AttendanceType } from '@/generated/prisma/enums';
 import { DefaultMailHtml } from '@/utils/defaultMailHtml';
 import { getEventMailSender, textToHtml } from '@/utils/eventMail';
 import { isInvitationSent } from '@/utils/invitation';
+import { sendMails } from '@/utils/mailSender';
 import { htmlToPlainText } from '@/utils/mailText';
 
 import type { JSONContent } from '@tiptap/react';
 import type { ActionResult } from '@/utils/action';
+import type { MailMessage } from '@/utils/mailSender';
 
 
 export type Invitation = {
@@ -32,6 +35,13 @@ export type InvitationInput = {
     content?: string;
     customJson?: JSONContent | null;
     customHtml?: string;
+};
+
+/** 招待メールの送信結果 */
+export type SendSummary = {
+    total: number;
+    sent: number;
+    failed: number;
 };
 
 export type SmtpSetting = {
@@ -168,11 +178,18 @@ export async function updateInvitation(groupId: string, eventId: string, input: 
 /**
  * 招待メールを送信する。
  *
+ * メールの送信はDBの更新の外で並列に行い、送信に成功した参加者のみを送信済みにする。
+ *
  * @param groupId - グループID
  * @param eventId - イベントID
  * @param targetId - 送信先のユーザーID（省略した場合は全参加者）
+ * @returns 送信結果の集計
  */
-export async function sendInvitation(groupId: string, eventId: string, targetId?: string): Promise<ActionResult> {
+export async function sendInvitation(
+    groupId: string,
+    eventId: string,
+    targetId?: string,
+): Promise<ActionResult<SendSummary>> {
     await requireEventManager(groupId, eventId);
     const prisma = await getPrismaClient();
 
@@ -182,6 +199,7 @@ export async function sendInvitation(groupId: string, eventId: string, targetId?
     const attendees = await prisma.attendance.findMany({
         where: { eventId, ...(targetId ? { userId: targetId } : {}) },
         select: {
+            userId: true,
             attendance: true,
             secret: true,
             user: { select: { email: true } },
@@ -189,11 +207,10 @@ export async function sendInvitation(groupId: string, eventId: string, targetId?
     });
     if (targetId && attendees.length === 0) return failure('参加者が見つかりません');
 
-    const { transporter, from } = await getEventMailSender(prisma, eventId);
     const origin = process.env.NEXT_PUBLIC_APP_URL!;
     const customHtml = (mail.custom as CustomMail | null)?.html ?? null;
 
-    for (const attendee of attendees) {
+    const jobs = attendees.map((attendee) => {
         const attendLink = buildAttendanceLink({ origin, groupId, eventId, token: attendee.secret, action: 'attend' });
         const absenceLink = buildAttendanceLink({ origin, groupId, eventId, token: attendee.secret, action: 'absence' });
         const trackingPixelUrl = `${origin}/api/events/${groupId}/${eventId}/open?token=${attendee.secret}`;
@@ -214,20 +231,29 @@ export async function sendInvitation(groupId: string, eventId: string, targetId?
             ? `${htmlToPlainText(customHtml)}\n\n出席: ${attendLink}\n欠席: ${absenceLink}`
             : `${mail.content || ''}\n\n出席: ${attendLink}\n欠席: ${absenceLink}`;
 
-        await transporter.sendMail({
-            from,
+        const message: MailMessage = {
             to: attendee.user.email,
             subject: attendee.attendance === null ? mail.title : `【再送】${mail.title}`,
             html: `<!DOCTYPE html><html lang="ja"><body>${appendTrackingPicture(html, trackingPixelUrl)}</body></html>`,
             text,
+        };
+        return { key: attendee.userId, message };
+    });
+
+    const sender = await getEventMailSender(prisma, eventId);
+    const result = await sendMails(sender, jobs).finally(() => sender.close());
+
+    // 送信に成功した宛先のみを送信済み（未回答）にする
+    if (result.sent.length > 0) {
+        await prisma.attendance.updateMany({
+            where: { eventId, userId: { in: result.sent }, attendance: null },
+            data: { attendance: AttendanceType.UNANSWERED },
         });
     }
 
-    await prisma.attendance.updateMany({
-        where: { eventId, attendance: null, ...(targetId ? { userId: targetId } : {}) },
-        data: { attendance: 'UNANSWERED' },
-    });
-    return success();
+    const summary: SendSummary = { total: jobs.length, sent: result.sent.length, failed: result.failed.length };
+    if (summary.total > 0 && summary.sent === 0) return failure('メールの送信に失敗しました');
+    return success(summary);
 }
 
 

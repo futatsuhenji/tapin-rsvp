@@ -538,6 +538,11 @@ export default function EventManagePage() {
                                 新規ユーザー {importResult.createdUsers} ・新規出欠 {importResult.createdAttendances} ・スキップ {importResult.skipped.empty + importResult.skipped.invalidEmail + importResult.skipped.duplicate} ・メール送信 {importResult.mailed}
                                 {importResult.mailSent ? ' (既存テンプレートを自動送信)' : ''}
                             </p>
+                            {importResult.mailFailed > 0 && (
+                                <p className="text-red-600">
+                                    招待メールの送信に {importResult.mailFailed} 件失敗しました。招待メール設定から再送してください。
+                                </p>
+                            )}
                         </div>
                     )}
                 </div>
