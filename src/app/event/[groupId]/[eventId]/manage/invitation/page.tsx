@@ -4,11 +4,13 @@
 
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import RichMailEditor from '@/components/richMailEditor';
 
+import { plainTextToDocument } from '@/hooks/useRichMailEditor';
+import { htmlToPlainText } from '@/utils/mailText';
 import type { JSONContent } from '@tiptap/react';
 
 import {
@@ -35,6 +37,12 @@ type EventMail = {
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
+/** 高度な編集（リッチエディタ）で作成した本文 */
+type CustomMail = {
+    json?: JSONContent | null;
+    html?: string | null;
+};
+
 type SmtpSettingState = {
     enabled: boolean;
     host: string;
@@ -58,8 +66,12 @@ export default function EventInvitationPage() {
     const [isSaving, setIsSaving] = useState(false);
     const [isSending, setIsSending] = useState(false);
     const [isOpenEditor, setIsOpenEditor] = useState(false);
+    // リッチエディタの最新の内容（エディタから随時同期される）
     const [customJson, setCustomJson] = useState<JSONContent | null>(null);
     const [customHtml, setCustomHtml] = useState('');
+    // リッチエディタの初期内容と再初期化用のキー（入力のたびに再マウントしないよう、内容とは独立して管理する）
+    const [editorSeed, setEditorSeed] = useState<JSONContent | null>(null);
+    const [editorKey, setEditorKey] = useState(0);
     const [forceAdvanced, setForceAdvanced] = useState(false);
 
     const [smtpSetting, setSmtpSetting] = useState<SmtpSettingState>({
@@ -80,16 +92,22 @@ export default function EventInvitationPage() {
 
     const { groupId, eventId } = useParams<{ groupId: string; eventId: string }>();
 
-    // eslint-disable-next-line unicorn/consistent-function-scoping
-    const htmlToPlain = (html: string): string => {
-        return html
-            .replaceAll(/<br\s*\/?>(\s*)/gi, '\n')
-            .replaceAll(/<p[^>]*>/gi, '')
-            .replaceAll(/<\/p>/gi, '\n')
-            // eslint-disable-next-line sonarjs/slow-regex
-            .replaceAll(/<[^>]+>/g, '')
-            .replaceAll(/\n{3,}/g, '\n\n')
-            .trim();
+    /** リッチエディタを指定の内容で（再）初期化する */
+    const resetEditor = (content: JSONContent | null) => {
+        setEditorSeed(content);
+        setEditorKey((previous) => previous + 1);
+    };
+
+    const handleEditorChange = useCallback(({ json, html }: { json: JSONContent; html: string }) => {
+        setCustomJson(json);
+        setCustomHtml(html);
+    }, []);
+
+    const openAdvancedEditor = () => {
+        // 通常モードで入力済みの本文を引き継ぐ
+        const seed = customJson ?? plainTextToDocument(mail.body);
+        resetEditor(seed);
+        setIsOpenEditor(true);
     };
 
     const loadSmtpSetting = async () => {
@@ -167,17 +185,27 @@ export default function EventInvitationPage() {
         }
     };
 
-    const handleSave = async (): Promise<boolean> => {
+    /**
+     * メールを保存する。高度な編集を使用している場合は、リッチエディタの最新の内容を保存する。
+     *
+     * @param custom - 保存するリッチエディタの内容（省略時は同期済みの最新の内容）
+     * @returns 保存に成功したかどうか
+     */
+    const handleSave = async (custom?: { json: JSONContent; html: string }): Promise<boolean> => {
         if (!groupId || !eventId) return false;
         setIsSaving(true);
         try {
+            const json = custom?.json ?? customJson;
+            const html = custom?.html ?? customHtml;
+            const useCustom = (custom !== undefined || isOpenEditor) && json !== null;
             const basePayload: InvitationInput = {
                 title: mail.title,
-                content: mail.body,
+                // 高度な編集の内容もプレーンテキストとして保持しておく（通常モードへの切替時などに利用）
+                content: useCustom ? htmlToPlainText(html) : mail.body,
             };
-            if (customJson) {
-                basePayload.customJson = customJson;
-                basePayload.customHtml = customHtml || undefined;
+            if (useCustom) {
+                basePayload.customJson = json;
+                basePayload.customHtml = html || undefined;
             }
             const result = mode === 'create'
                 ? await createInvitation(groupId, eventId, basePayload)
@@ -187,6 +215,10 @@ export default function EventInvitationPage() {
                 return false;
             }
             if (mode === 'create') setMode('edit');
+            if (useCustom) {
+                setMail((previous) => ({ ...previous, body: basePayload.content ?? '' }));
+                setForceAdvanced(true);
+            }
             return true;
         } catch (e) {
             console.error('Failed to save mail:', e);
@@ -200,7 +232,10 @@ export default function EventInvitationPage() {
         if (!groupId || !eventId) return;
         if (mode !== 'view') {
             const saved = await handleSave();
-            if (!saved) return;
+            if (!saved) {
+                alert('メールの保存に失敗しました');
+                return;
+            }
             const smtpSaved = await handleSaveSmtp();
             if (smtpSetting.enabled && !smtpSaved) return;
         }
@@ -208,15 +243,44 @@ export default function EventInvitationPage() {
         try {
             const result = await sendInvitation(groupId, eventId);
             if (result.ok) {
+                // 高度な編集で作成したメールは、送信後もリッチエディタのプレビューで本文を表示する
                 setMode('view');
-                setIsOpenEditor(false);
             } else {
                 console.error('Failed to send mail:', result.message);
+                alert('メールの送信に失敗しました');
             }
         } catch (e) {
             console.error('Failed to send mail:', e);
+            alert('メールの送信に失敗しました');
         } finally {
             setIsSending(false);
+        }
+    };
+
+    const switchToNormalMode = async () => {
+        if (!canEdit || !groupId || !eventId) return;
+        const plain = customHtml ? htmlToPlainText(customHtml) : mail.body;
+        setIsSaving(true);
+        try {
+            if (mode !== 'create') {
+                // サーバー側の高度な編集の内容も破棄しないと、送信時に古い本文が使われてしまう
+                const result = await updateInvitation(groupId, eventId, {
+                    title: mail.title,
+                    content: plain,
+                    customJson: null,
+                });
+                if (!result.ok) throw new Error(result.message);
+            }
+            setMail((previous) => ({ ...previous, body: plain }));
+            setCustomJson(null);
+            setCustomHtml('');
+            setForceAdvanced(false);
+            setIsOpenEditor(false);
+        } catch (e) {
+            console.error('Failed to convert to normal mode:', e);
+            alert('通常モードへの切り替えに失敗しました');
+        } finally {
+            setIsSaving(false);
         }
     };
 
@@ -233,7 +297,10 @@ export default function EventInvitationPage() {
                     setCustomJson(data.customJson);
                     setCustomHtml(data.customHtml);
                     setForceAdvanced(Boolean(data.customJson));
-                    if (data.customJson) setIsOpenEditor(true);
+                    if (data.customJson) {
+                        resetEditor(data.customJson);
+                        setIsOpenEditor(true);
+                    }
                     if (data.isSent) {
                         setMode('view');
                     } else {
@@ -255,7 +322,8 @@ export default function EventInvitationPage() {
         }
     }, [groupId, eventId]);
 
-    const showEditor = isOpenEditor || mode === 'view';
+    // 送信済み（閲覧モード）でも、通常モードで作成したメールは通常の本文表示を使う
+    const showEditor = isOpenEditor;
 
     return (
 
@@ -352,36 +420,16 @@ export default function EventInvitationPage() {
                         )}
                         {showEditor && (
                             <RichMailEditor
-                                key={customJson ? JSON.stringify(customJson) : 'empty'}
+                                key={editorKey}
                                 open={showEditor}
-                                initialJson={customJson}
+                                initialJson={editorSeed}
                                 forcePreview={mode === 'view'}
                                 readOnly={mode === 'view'}
+                                onChange={handleEditorChange}
                                 onSave={async ({ json, html }) => {
-                                    if (!canEdit || !groupId || !eventId) return;
-                                    setIsSaving(true);
-                                    try {
-                                        const input = {
-                                            title: mail.title,
-                                            content: mail.body,
-                                            customJson: json,
-                                            customHtml: html,
-                                        };
-                                        const result = mode === 'create'
-                                            ? await createInvitation(groupId, eventId, input)
-                                            : await updateInvitation(groupId, eventId, input);
-                                        if (!result.ok) throw new Error(result.message);
-                                        setCustomJson(json);
-                                        setCustomHtml(html);
-                                        setForceAdvanced(true);
-                                        setMode('edit');
-                                        alert('保存しました');
-                                    } catch (e) {
-                                        console.error('Failed to save rich mail:', e);
-                                        alert('保存に失敗しました');
-                                    } finally {
-                                        setIsSaving(false);
-                                    }
+                                    if (!canEdit) return;
+                                    const saved = await handleSave({ json, html });
+                                    alert(saved ? '保存しました' : '保存に失敗しました');
                                 }}
                             />
                         )}
@@ -539,7 +587,7 @@ export default function EventInvitationPage() {
                             <div className="flex flex-wrap gap-4 items-center">
                                 {!forceAdvanced && (
                                     <button
-                                        onClick={handleSave}
+                                        onClick={() => void handleSave()}
                                         disabled={isSaving || isSending}
                                         className={`
                                             inline-flex items-center justify-center
@@ -553,30 +601,11 @@ export default function EventInvitationPage() {
                                     </button>
                                 )}
                                 <button
-                                    onClick={async () => {
+                                    onClick={() => {
                                         if (isOpenEditor) {
-                                            if (!canEdit || !groupId || !eventId) return;
-                                            setIsSaving(true);
-                                            try {
-                                                const plain = customHtml ? htmlToPlain(customHtml) : mail.body;
-                                                const result = await updateInvitation(groupId, eventId, {
-                                                    title: mail.title,
-                                                    content: plain,
-                                                });
-                                                if (!result.ok) throw new Error(result.message);
-                                                setMail((previous) => ({ ...previous, body: plain }));
-                                                setCustomJson(null);
-                                                setCustomHtml('');
-                                                setForceAdvanced(false);
-                                                setIsOpenEditor(false);
-                                            } catch (e) {
-                                                console.error('Failed to convert to normal mode:', e);
-                                                alert('通常モードへの切り替えに失敗しました');
-                                            } finally {
-                                                setIsSaving(false);
-                                            }
+                                            void switchToNormalMode();
                                         } else {
-                                            setIsOpenEditor(true);
+                                            openAdvancedEditor();
                                         }
                                     }}
                                     disabled={isSaving || isSending}

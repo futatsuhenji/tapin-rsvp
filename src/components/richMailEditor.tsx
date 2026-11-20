@@ -1,14 +1,15 @@
 // SPDX-FileCopyrightText: 2026 iise2xqyz <iise2xqyz@gmail.com>
+// SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { EditorContent } from '@tiptap/react';
 import ImageUrlDialog from '@/components/imageUrlDialog';
 import LinkDialog from '@/components/linkDialog';
 import { IconButton } from './iconButton';
-import { useRichMailEditor } from '@/hooks/useRichMailEditor';
+import { sanitizeMailHtml, useRichMailEditor } from '@/hooks/useRichMailEditor';
 import { Bold, Italic, Underline, Link2, Image as ImageIcon, Minus, List, ListOrdered, Eye, Pencil } from 'lucide-react';
 
 import type { JSONContent } from '@tiptap/react';
@@ -19,11 +20,20 @@ type Properties = {
     open?: boolean;
     initialJson?: JSONContent | null;
     onSave?: (payload: { json: JSONContent; html: string }) => Promise<void> | void;
+    /** 内容が変化するたびに（初期化時を含む）最新の内容を通知する */
+    onChange?: (payload: { json: JSONContent; html: string }) => void;
     forcePreview?: boolean;
     readOnly?: boolean;
 };
 
-export default function RichMailEditor({ initialJson, open, onSave, forcePreview = false, readOnly = false }: Properties) {
+export default function RichMailEditor({
+    initialJson,
+    open,
+    onSave,
+    onChange,
+    forcePreview = false,
+    readOnly = false,
+}: Properties) {
 
     const [imageDialogOpen, setImageDialogOpen] = useState(false);
     const [linkDialogOpen, setLinkDialogOpen] = useState(false);
@@ -35,6 +45,35 @@ export default function RichMailEditor({ initialJson, open, onSave, forcePreview
 
     const { editor, sanitizedHtml, currentColor, setCurrentColor, imageUrlActions, linkActions } =
         useRichMailEditor(initialJson, { editable: !readOnly });
+
+    // コールバックの再生成でエディタの購読をやり直さないよう、最新のコールバックを ref で保持する
+    const onChangeReference = useRef(onChange);
+    useEffect(() => {
+        onChangeReference.current = onChange;
+    }, [onChange]);
+
+    // 親コンポーネントへ内容を同期する（エディタ内の「保存」を押さなくても最新の内容で保存・送信できるようにする）
+    useEffect(() => {
+        if (!editor) return;
+        const notify = () => onChangeReference.current?.({
+            json: editor.getJSON(),
+            html: sanitizeMailHtml(editor.getHTML()),
+        });
+        notify();
+        editor.on('update', notify);
+        return () => {
+            editor.off('update', notify);
+        };
+    }, [editor]);
+
+    // 送信後などに閲覧専用へ切り替わった場合も、エディタの編集可否と表示モードを追従させる
+    useEffect(() => {
+        if (editor && editor.isEditable === readOnly) editor.setEditable(!readOnly, false);
+    }, [editor, readOnly]);
+
+    useEffect(() => {
+        if (forcePreview) setPreviewMode('html');
+    }, [forcePreview]);
 
     if (!editor) return <div className="text-slate-600">エディタを初期化中...</div>;
     if (open === false) return null;

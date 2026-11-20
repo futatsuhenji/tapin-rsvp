@@ -13,6 +13,7 @@ import { buildAttendanceLink } from '@/utils/attendance';
 import { DefaultMailHtml } from '@/utils/defaultMailHtml';
 import { getEventMailSender, textToHtml } from '@/utils/eventMail';
 import { isInvitationSent } from '@/utils/invitation';
+import { htmlToPlainText } from '@/utils/mailText';
 
 import type { JSONContent } from '@tiptap/react';
 import type { ActionResult } from '@/utils/action';
@@ -67,18 +68,6 @@ const smtpSchema = z.object({
     fromName: z.string().trim().max(255).optional(),
     fromEmail: z.email().optional(),
 });
-
-
-function htmlToText(html: string): string {
-    return html
-        .replaceAll(/<br\s*\/?>(\s*)/gi, '\n')
-        .replaceAll(/<p[^>]*>/gi, '')
-        .replaceAll(/<\/p>/gi, '\n')
-        // eslint-disable-next-line sonarjs/slow-regex
-        .replaceAll(/<[^>]+>/g, '')
-        .replaceAll(/\n{3,}/g, '\n\n')
-        .trim();
-}
 
 
 function appendTrackingPicture(html: string, logoUrl: string): string {
@@ -222,7 +211,7 @@ export async function sendInvitation(groupId: string, eventId: string, targetId?
             : DefaultMailHtml(textToHtml(mail.content || ''), attendLink, absenceLink);
 
         const text = customHtml
-            ? `${htmlToText(customHtml)}\n\n出席: ${attendLink}\n欠席: ${absenceLink}`
+            ? `${htmlToPlainText(customHtml)}\n\n出席: ${attendLink}\n欠席: ${absenceLink}`
             : `${mail.content || ''}\n\n出席: ${attendLink}\n欠席: ${absenceLink}`;
 
         await transporter.sendMail({
