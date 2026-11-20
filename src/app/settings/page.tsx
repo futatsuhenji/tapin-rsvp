@@ -4,6 +4,7 @@
 import Link from 'next/link';
 
 import ProfileEditor from './_components/editor';
+import PasskeySettings from '@/components/passkeySettings';
 import { getPrismaClient } from '@/lib/prisma';
 import { getJwtFromCookieStore } from '@/utils/auth';
 import { forbidden } from 'next/navigation';
@@ -42,6 +43,7 @@ export default async function SettingsPage() {
                     </Link>
                 </header>
                 <ProfileEditor email={user.email} name={user.name} onProfileUpdate={updateProfile} />
+                <PasskeySettings />
             </div>
         </div>
     );

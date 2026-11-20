@@ -32,8 +32,31 @@ model User {
   receivedMassMails        MassMailTargets[]         @relation("MassMailTarget")
   administratorDirectMails DirectMail[]              @relation("DirectMailAdministrator")
   userDirectMails          DirectMail[]              @relation("DirectMailUser")
+  passkeys                 Passkey[]                 @relation("UserPasskey")
 
   @@map("users")
+}
+
+/// パスキー（WebAuthnの認証情報）
+model Passkey {
+  /// 認証情報ID（Base64URL）
+  id         String    @id
+  userId     String    @map("user_id")
+  publicKey  Bytes     @map("public_key")
+  /// 署名カウンター（32ビット符号なし整数）
+  counter    BigInt    @default(0)
+  transports String[]  @default([])
+  /// singleDevice または multiDevice
+  deviceType String    @map("device_type")
+  backedUp   Boolean   @map("backed_up")
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz()
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  user User @relation("UserPasskey", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("passkeys")
 }
 
 /// イベントグループ
