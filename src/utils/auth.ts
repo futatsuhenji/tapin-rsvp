@@ -93,6 +93,8 @@ export async function issueJwt(content: JwtUserContent): Promise<[string, JwtPay
             .setProtectedHeader({ alg: 'HS256' })
             .setIssuedAt(now)
             .setExpirationTime(expiresAt)
+            // 同一ユーザーに同時刻で発行しても別のトークンとなるようにする（失効管理のため）
+            .setJti(randomUUID())
             .sign(secret),
         payload,
     ];
@@ -100,7 +102,18 @@ export async function issueJwt(content: JwtUserContent): Promise<[string, JwtPay
 
 
 /**
- * JWTを検証する。
+ * 失効済みJWTを管理するキーを取得する。
+ *
+ * @param token - JWT
+ * @returns 認証DB上のキー
+ */
+function getRevokedJwtKey(token: string): string {
+    return `revoked-jwt:${sha256(token)}`;
+}
+
+
+/**
+ * JWTを検証する。失効済み（ログアウト済み）のJWTは無効とする。
  *
  * @param token - JWT
  * @returns JWTペイロード
@@ -108,7 +121,25 @@ export async function issueJwt(content: JwtUserContent): Promise<[string, JwtPay
 export async function verifyJwt(token: string): Promise<JwtPayload> {
     const secret = new TextEncoder().encode(await getEnvironmentValueOrThrow('JWT_SECRET'));
     const { payload } = await jwtVerify(token, secret);
+    const redis = await getRedisClient();
+    if (await redis.exists(getRevokedJwtKey(token))) {
+        throw new Error('JWT has been revoked');
+    }
     return payload as unknown as JwtPayload;
+}
+
+
+/**
+ * JWTを失効させる。失効したJWTは、本来の有効期限まで認証に使用できなくなる。
+ *
+ * @param token - JWT
+ * @param payload - 検証済みのJWTペイロード
+ */
+export async function revokeJwt(token: string, payload: JwtPayload): Promise<void> {
+    const remainingSeconds = (payload.exp ?? 0) - Math.floor(Date.now() / 1000);
+    if (remainingSeconds <= 0) return;
+    const redis = await getRedisClient();
+    await redis.set(getRevokedJwtKey(token), '1', { expiration: { type: 'EX', value: remainingSeconds } });
 }
 
 

@@ -4,6 +4,8 @@
 
 import Link from 'next/link';
 
+import LogoutButton from '@/components/logoutButton';
+
 import { getPrismaClient } from '@/lib/prisma';
 import { getJwtFromCookieStore } from '@/utils/auth';
 import { forbidden } from 'next/navigation';
@@ -72,6 +74,7 @@ export default async function MyPage() {
                         <h1 className="text-3xl font-semibold text-gray-900">参加したグループ</h1>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                        <LogoutButton />
                         <Link
                             href="/settings"
                             className="inline-flex items-center justify-center rounded-md border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm transition hover:border-gray-300"
