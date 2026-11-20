@@ -21,7 +21,7 @@ import {
     sendInvitation,
     updateInvitation,
 } from './actions';
-import type { InvitationInput } from './actions';
+import type { InvitationInput, SendSummary } from './actions';
 
 /**
  * - create: 未作成
@@ -54,6 +54,25 @@ type SmtpSettingState = {
     fromEmail: string;
     hasPassword: boolean;
 };
+
+/**
+ * 送信に失敗したメールがあれば、その内容を伝える通知文を生成する。
+ *
+ * @param summary - 送信結果
+ * @returns 通知文（失敗がなければ null）
+ */
+function buildSendFailureNotice(summary: SendSummary): string | null {
+    const { undeliverable } = summary;
+    const temporaryFailures = summary.failed - undeliverable;
+    const notices: string[] = [];
+    if (undeliverable > 0) {
+        notices.push(`${undeliverable}件のメールが宛先不明などの理由で届きませんでした。管理ダッシュボードで対象者を確認してください。`);
+    }
+    if (temporaryFailures > 0) {
+        notices.push(`${temporaryFailures}件のメール送信に失敗しました。時間をおいて再送してください。`);
+    }
+    return notices.length > 0 ? notices.join('\n') : null;
+}
 
 export default function EventInvitationPage() {
 
@@ -243,9 +262,8 @@ export default function EventInvitationPage() {
         try {
             const result = await sendInvitation(groupId, eventId);
             if (result.ok) {
-                if (result.data.failed > 0) {
-                    alert(`${result.data.failed}件のメール送信に失敗しました。時間をおいて再送してください。`);
-                }
+                const notice = buildSendFailureNotice(result.data);
+                if (notice) alert(notice);
                 // 高度な編集で作成したメールは、送信後もリッチエディタのプレビューで本文を表示する
                 setMode('view');
             } else {

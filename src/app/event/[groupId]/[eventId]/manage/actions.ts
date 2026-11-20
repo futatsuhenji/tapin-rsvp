@@ -11,7 +11,7 @@ import { failure, requireEventManager, success } from '@/utils/action';
 import { buildAttendanceLink } from '@/utils/attendance';
 import { parseCsv, resolveColumnIndex } from '@/utils/csv';
 import { getEventMailSender, textToHtml } from '@/utils/eventMail';
-import { sendMails } from '@/utils/mailSender';
+import { recordDeliveryResults, sendMails } from '@/utils/mailSender';
 
 import type { ActionResult } from '@/utils/action';
 
@@ -26,6 +26,10 @@ export type Attendee = {
     isMailOpened: boolean;
     comment: string | null;
     updatedAt: string;
+    /** メールが不達となった日時（不達でなければ null） */
+    deliveryFailedAt: string | null;
+    /** 不達時に送信先サーバーから返されたエラー */
+    deliveryError: string | null;
 };
 
 export type ManageData = {
@@ -48,6 +52,7 @@ export type ManageData = {
         total: number;
         rate: number;
     };
+    delivery: { undeliverable: number };
     attendance: {
         total: number;
         presence: number;
@@ -78,6 +83,8 @@ export type ImportSummary = {
     mailed: number;
     /** 招待メールの送信に失敗した件数 */
     mailFailed: number;
+    /** 招待メールが不達となった件数（`mailFailed` の内数） */
+    mailUndeliverable: number;
     skipped: {
         empty: number;
         invalidEmail: number;
@@ -123,6 +130,8 @@ export async function getManageData(groupId: string, eventId: string): Promise<M
                     comment: true,
                     updatedAt: true,
                     isMailOpened: true,
+                    deliveryFailedAt: true,
+                    deliveryError: true,
                     user: { select: { id: true, name: true, email: true } },
                 },
                 orderBy: { updatedAt: 'desc' },
@@ -155,10 +164,13 @@ export async function getManageData(groupId: string, eventId: string): Promise<M
             isMailOpened: attendance.isMailOpened,
             comment: attendance.comment,
             updatedAt: attendance.updatedAt.toISOString(),
+            deliveryFailedAt: attendance.deliveryFailedAt?.toISOString() ?? null,
+            deliveryError: attendance.deliveryError,
         };
     });
 
     const openedCount = event.attendances.filter((attendance) => attendance.isMailOpened).length;
+    const undeliverableCount = event.attendances.filter((attendance) => attendance.deliveryFailedAt).length;
 
     return {
         event: {
@@ -181,6 +193,7 @@ export async function getManageData(groupId: string, eventId: string): Promise<M
             rate: counts.total > 0 ? openedCount / counts.total : 0,
         },
         attendance: counts,
+        delivery: { undeliverable: undeliverableCount },
         attendees,
     };
 }
@@ -488,6 +501,7 @@ export async function importMembers(groupId: string, eventId: string, form: Form
 
     let mailed = 0;
     let mailFailed = 0;
+    let mailUndeliverable = 0;
 
     if (event.eventMail && registration.mailTargets.length > 0) {
         const eventMail = event.eventMail;
@@ -529,6 +543,7 @@ export async function importMembers(groupId: string, eventId: string, form: Form
         }
         mailed = result.sent.length;
         mailFailed = result.failed.length;
+        mailUndeliverable = await recordDeliveryResults(eventId, result);
     }
 
     return success<ImportSummary>({
@@ -539,6 +554,7 @@ export async function importMembers(groupId: string, eventId: string, form: Form
         createdAttendances: registration.createdAttendances,
         mailed,
         mailFailed,
+        mailUndeliverable,
         skipped,
         mailSent,
     });

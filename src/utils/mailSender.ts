@@ -4,6 +4,7 @@
 import 'server-only';
 
 import { MAIL_MAX_CONNECTIONS } from '@/lib/nodemailer';
+import { getPrismaClient } from '@/lib/prisma';
 
 import type { MailSender } from '@/utils/eventMail';
 
@@ -23,6 +24,38 @@ export type SendMailsResult<K> = {
     /** 送信に失敗したメールのキーとエラー */
     failed: Array<{ key: K; error: unknown }>;
 };
+
+
+/** 不達として記録するエラーメッセージの最大長 */
+const MAX_DELIVERY_ERROR_LENGTH = 500;
+
+
+/**
+ * 送信エラーが、送信先サーバーによる恒久的な拒否（宛先不明など）によるものかを判定する。
+ *
+ * SMTPの応答コードが5xxの場合を恒久的なエラーとする。4xx（一時的なエラー）や接続エラーなど、
+ * 宛先に起因しないエラーは不達として扱わない。
+ *
+ * @param error - 送信時に発生したエラー
+ * @returns 恒久的なエラーであれば true
+ */
+export function isPermanentDeliveryFailure(error: unknown): boolean {
+    const responseCode = (error as { responseCode?: unknown } | null)?.responseCode;
+    return typeof responseCode === 'number' && responseCode >= 500 && responseCode < 600;
+}
+
+
+/**
+ * 送信エラーを、利用者に表示するためのメッセージに変換する。
+ *
+ * @param error - 送信時に発生したエラー
+ * @returns 送信先サーバーの応答（なければエラーメッセージ）
+ */
+export function describeDeliveryError(error: unknown): string {
+    const { response, message } = (error ?? {}) as { response?: unknown; message?: unknown };
+    const text = typeof response === 'string' && response ? response : String(message ?? error);
+    return text.slice(0, MAX_DELIVERY_ERROR_LENGTH);
+}
 
 
 /**
@@ -60,4 +93,31 @@ export async function sendMails<K>(
 
     await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, () => worker()));
     return result;
+}
+
+
+/**
+ * 参加者ごとのメール送信結果を記録する。
+ *
+ * 恒久的なエラーで送信できなかった参加者を不達として記録し、送信に成功した参加者の不達記録は解除する。
+ *
+ * @param eventId - イベントID
+ * @param result - ユーザーIDをキーとする送信結果
+ * @returns 不達となった参加者の数
+ */
+export async function recordDeliveryResults(eventId: string, result: SendMailsResult<string>): Promise<number> {
+    const prisma = await getPrismaClient();
+    const permanentFailures = result.failed.filter(({ error }) => isPermanentDeliveryFailure(error));
+    const failedAt = new Date();
+    await prisma.$transaction([
+        prisma.attendance.updateMany({
+            where: { eventId, userId: { in: result.sent }, deliveryFailedAt: { not: null } },
+            data: { deliveryFailedAt: null, deliveryError: null },
+        }),
+        ...permanentFailures.map(({ key, error }) => prisma.attendance.updateMany({
+            where: { eventId, userId: key },
+            data: { deliveryFailedAt: failedAt, deliveryError: describeDeliveryError(error) },
+        })),
+    ]);
+    return permanentFailures.length;
 }

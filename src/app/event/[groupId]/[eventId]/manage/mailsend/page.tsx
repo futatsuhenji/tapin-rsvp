@@ -49,10 +49,14 @@ export default function MailSendManagePage() {
                 return;
             }
 
+            const { failed, undeliverable } = sendResult.data;
+            const undeliverableNotice = undeliverable > 0
+                ? `（うち${undeliverable}件は宛先不明などによる不達。管理ダッシュボードで確認してください）`
+                : '';
             setResult({
                 ok: true,
-                message: sendResult.data.failed > 0
-                    ? `メールを送信しました（${sendResult.data.failed}件は送信に失敗しました）`
+                message: failed > 0
+                    ? `メールを送信しました（${failed}件は送信に失敗しました${undeliverableNotice}）`
                     : 'メールを送信しました',
             });
             setContent('');

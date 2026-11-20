@@ -9,7 +9,7 @@ import { AttendanceType } from '@/generated/prisma/enums';
 import { getPrismaClient } from '@/lib/prisma';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { getEventMailSender, textToHtml } from '@/utils/eventMail';
-import { sendMails } from '@/utils/mailSender';
+import { recordDeliveryResults, sendMails } from '@/utils/mailSender';
 
 import type { PrismaClient } from '@/generated/prisma/client';
 import type { ActionResult } from '@/utils/action';
@@ -30,11 +30,11 @@ async function collectRecipients(
     prisma: PrismaClient,
     eventId: string,
     target: MailTarget,
-): Promise<Map<string, { name: string; email: string }>> {
+): Promise<Map<string, { id: string; name: string; email: string }>> {
     const checkedInTargets = target === 'attended'
         ? await prisma.reception.findMany({
             where: { eventId, isRecepted: true },
-            select: { visitor: { select: { name: true, email: true } } },
+            select: { visitor: { select: { id: true, name: true, email: true } } },
         })
         : [];
 
@@ -48,10 +48,10 @@ async function collectRecipients(
                     ? {}
                     : { attendance: { in: [AttendanceType.PRESENCE, AttendanceType.PRESENCE_PARTIALLY] } }),
             },
-            select: { user: { select: { name: true, email: true } } },
+            select: { user: { select: { id: true, name: true, email: true } } },
         });
 
-    const recipients = new Map<string, { name: string; email: string }>();
+    const recipients = new Map<string, { id: string; name: string; email: string }>();
     for (const user of [...checkedInTargets.map(({ visitor }) => visitor), ...plannedTargets.map(({ user }) => user)]) {
         if (user.email && !recipients.has(user.email)) recipients.set(user.email, user);
     }
@@ -76,7 +76,7 @@ export async function sendMemberMail(
     title: string,
     content: string,
     target: MailTarget,
-): Promise<ActionResult<{ recipients: number; failed: number }>> {
+): Promise<ActionResult<{ recipients: number; failed: number; undeliverable: number }>> {
     await requireEventManager(groupId, eventId);
     const parsed = z.object({
         title: z.string().trim().min(1),
@@ -105,11 +105,13 @@ export async function sendMemberMail(
     const result = await sendMails(
         sender,
         [...recipients.values()].map((recipient) => ({
-            key: recipient.email,
+            key: recipient.id,
             message: { to: recipient.email, subject: parsed.data.title, text: parsed.data.content, html },
         })),
     ).finally(() => sender.close());
 
+    const undeliverable = await recordDeliveryResults(eventId, result);
+
     if (result.sent.length === 0) return failure('メールの送信に失敗しました');
-    return success({ recipients: result.sent.length, failed: result.failed.length });
+    return success({ recipients: result.sent.length, failed: result.failed.length, undeliverable });
 }

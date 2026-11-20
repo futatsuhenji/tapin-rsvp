@@ -14,7 +14,7 @@ import { AttendanceType } from '@/generated/prisma/enums';
 import { DefaultMailHtml } from '@/utils/defaultMailHtml';
 import { getEventMailSender, textToHtml } from '@/utils/eventMail';
 import { isInvitationSent } from '@/utils/invitation';
-import { sendMails } from '@/utils/mailSender';
+import { recordDeliveryResults, sendMails } from '@/utils/mailSender';
 import { htmlToPlainText } from '@/utils/mailText';
 
 import type { JSONContent } from '@tiptap/react';
@@ -42,6 +42,8 @@ export type SendSummary = {
     total: number;
     sent: number;
     failed: number;
+    /** 宛先不明などの恒久的なエラーで届かなかった件数（`failed` の内数） */
+    undeliverable: number;
 };
 
 export type SmtpSetting = {
@@ -251,7 +253,14 @@ export async function sendInvitation(
         });
     }
 
-    const summary: SendSummary = { total: jobs.length, sent: result.sent.length, failed: result.failed.length };
+    const undeliverable = await recordDeliveryResults(eventId, result);
+
+    const summary: SendSummary = {
+        total: jobs.length,
+        sent: result.sent.length,
+        failed: result.failed.length,
+        undeliverable,
+    };
     if (summary.total > 0 && summary.sent === 0) return failure('メールの送信に失敗しました');
     return success(summary);
 }
