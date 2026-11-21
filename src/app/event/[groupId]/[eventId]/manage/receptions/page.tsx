@@ -240,6 +240,9 @@ export default function ReceptionManagePage() {
                         <p className="text-sm text-gray-500">当日出欠管理</p>
                         <h1 className="text-2xl font-semibold text-gray-900">{data.event.name}</h1>
                         <p className="text-sm text-gray-600">会場: {data.event.place || '未設定'}</p>
+                        <p className="mt-1 text-sm text-gray-600">
+                            参加者がイベントページに表示する受付用QRコードを、スマートフォンのカメラで読み取ると受付できます。
+                        </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
                         <Link
