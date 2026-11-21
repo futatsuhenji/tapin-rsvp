@@ -14,12 +14,12 @@ services:
       - postgres_password
     networks:
       - db
-  redis:
-    image: redis:8-alpine@sha256:6cbef353e480a8a6e7f10ec545f13d7d3fa85a212cdcc5ffaf5a1c818b9d3798
+  valkey:
+    image: valkey/valkey:9-alpine@sha256:c8e2d17498838af5d91e12eb7c11220b3434a7b7131a333e3af52ad5e0b80882
     restart: always
     secrets:
-      - redis_conf
-    command: ["redis-server", "/run/secrets/redis_conf"]
+      - valkey_conf
+    command: ["valkey-server", "/run/secrets/valkey_conf"]
     networks:
       - db
   app:
@@ -30,7 +30,7 @@ services:
         NEXT_PUBLIC_APP_URL: http://localhost:3000
     depends_on:
       - postgres
-      - redis
+      - valkey
     restart: always
     environment:
       NEXT_PUBLIC_APP_URL: http://localhost:3000
@@ -40,7 +40,7 @@ services:
       SMTP_USER_FILE: /run/secrets/smtp_user
       SMTP_PASSWORD_FILE: /run/secrets/smtp_password
       DATABASE_URL_FILE: /run/secrets/database_url
-      REDIS_URL_FILE: /run/secrets/redis_url
+      VALKEY_URL_FILE: /run/secrets/valkey_url
     secrets:
       - jwt_secret
       - smtp_host
@@ -48,7 +48,7 @@ services:
       - smtp_user
       - smtp_password
       - database_url
-      - redis_url
+      - valkey_url
     ports:
       - 3000:3000
     networks:
@@ -81,7 +81,7 @@ secrets:
     file: .secrets/database_url
   postgres_password:
     file: .secrets/postgres_password
-  redis_url:
-    file: .secrets/redis_url
-  redis_conf:
-    file: .secrets/redis.conf
+  valkey_url:
+    file: .secrets/valkey_url
+  valkey_conf:
+    file: .secrets/valkey.conf
