@@ -16,10 +16,43 @@ import {
     removeMember,
 } from './actions';
 import type { AttendanceStatus, FeeData, ImportSummary, ManageData } from './actions';
+import { EventPhaseNavigator, PhaseGuide } from './_components/eventPhaseView';
 import { sendInvitation } from './invitation/actions';
+import { getEventPhase } from '@/utils/eventPhase';
+
+import type { EventPhase } from '@/utils/eventPhase';
 
 type FetchState = 'idle' | 'loading' | 'error';
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+
+/** ヘッダーに表示する操作（関係するフェーズでのみ表示する） */
+type HeaderLink = {
+    path: string;
+    label: string;
+    phases: ReadonlyArray<EventPhase>;
+    primary?: boolean;
+};
+
+const HEADER_LINKS: ReadonlyArray<HeaderLink> = [
+    {
+        path: '',
+        label: 'イベントページへ',
+        phases: ['beforeInvitation', 'accepting', 'closed', 'upcoming', 'ongoing', 'finished'],
+    },
+    {
+        path: '/manage/administrators',
+        label: '管理者の追加・管理',
+        phases: ['beforeInvitation', 'accepting', 'closed', 'upcoming', 'ongoing', 'finished'],
+    },
+    { path: '/manage/event', label: 'イベント情報編集', phases: ['beforeInvitation', 'accepting', 'closed', 'upcoming'] },
+    { path: '/manage/mailsend', label: '追加メール送信', phases: ['accepting', 'closed', 'upcoming', 'ongoing', 'finished'] },
+    { path: '/manage/receptions', label: '当日出欠管理', phases: ['upcoming', 'ongoing', 'finished'] },
+    { path: '/manage/invitation', label: '招待メール設定へ', phases: ['beforeInvitation', 'accepting'], primary: true },
+];
+
+const LINK_CLASS = 'w-full sm:w-auto rounded-md px-3 py-2 text-sm font-medium shadow-sm';
+const SECONDARY_LINK_CLASS = `${LINK_CLASS} border border-gray-200 bg-white text-gray-700 hover:border-gray-300`;
+const PRIMARY_LINK_CLASS = `${LINK_CLASS} bg-blue-600 text-white hover:bg-blue-700`;
 
 function formatDateTime(value?: string | null): string {
     if (!value) return '-';
@@ -87,6 +120,19 @@ export default function EventManagePage() {
         if (!data?.event.registrationEndsAt) return false;
         return new Date(data.event.registrationEndsAt) < new Date();
     }, [data]);
+
+    // 表示するフェーズ（未選択の場合はイベントの状態から判定した現在のフェーズ）
+    const [selectedPhase, setSelectedPhase] = useState<EventPhase | null>(null);
+    const currentPhase = useMemo<EventPhase>(() => (data
+        ? getEventPhase({
+            mailSent: data.invitation.mailSent,
+            registrationEndsAt: data.event.registrationEndsAt,
+            startsAt: data.event.startsAt,
+            endsAt: data.event.endsAt,
+        })
+        : 'beforeInvitation'), [data]);
+    const phase = selectedPhase ?? currentPhase;
+    const canEditParticipants = phase !== 'ongoing' && phase !== 'finished';
 
     const reload = async (silent = false) => {
         if (!silent) setFetchState('loading');
@@ -255,48 +301,26 @@ export default function EventManagePage() {
                     <button
                         type="button"
                         onClick={() => void reload()}
-                        className="w-full sm:w-auto rounded-md border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300"
+                        className={SECONDARY_LINK_CLASS}
                     >
                         再読み込み
                     </button>
-                    <Link
-                        href={`/event/${groupId}/${eventId}`}
-                        className="w-full sm:w-auto rounded-md border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300"
-                    >
-                        イベントページへ
-                    </Link>
-                    <Link
-                        href={`/event/${groupId}/${eventId}/manage/administrators`}
-                        className="w-full sm:w-auto rounded-md border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300"
-                    >
-                        管理者の追加・管理
-                    </Link>
-                    <Link
-                        href={`/event/${groupId}/${eventId}/manage/event`}
-                        className="w-full sm:w-auto rounded-md border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300"
-                    >
-                        イベント情報編集
-                    </Link>
-                    <Link
-                        href={`/event/${groupId}/${eventId}/manage/mailsend`}
-                        className="w-full sm:w-auto rounded-md border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300"
-                    >
-                        追加メール送信
-                    </Link>
-                    <Link
-                        href={`/event/${groupId}/${eventId}/manage/receptions`}
-                        className="w-full sm:w-auto rounded-md border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300"
-                    >
-                        当日出欠管理
-                    </Link>
-                    <Link
-                        href={`/event/${groupId}/${eventId}/manage/invitation`}
-                        className="w-full sm:w-auto rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
-                    >
-                        招待メール設定へ
-                    </Link>
+                    {HEADER_LINKS.filter((link) => link.phases.includes(phase)).map((link) => (
+                        <Link
+                            key={link.path}
+                            href={`/event/${groupId}/${eventId}${link.path}`}
+                            className={link.primary ? PRIMARY_LINK_CLASS : SECONDARY_LINK_CLASS}
+                        >
+                            {link.label}
+                        </Link>
+                    ))}
                 </div>
             </header>
+
+            <div className="mb-6 space-y-4">
+                <EventPhaseNavigator current={currentPhase} selected={phase} onSelect={setSelectedPhase} />
+                <PhaseGuide phase={phase} groupId={groupId} eventId={eventId} />
+            </div>
 
             <section className="grid gap-4 md:grid-cols-4 mb-6">
                 <div className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
@@ -361,7 +385,13 @@ export default function EventManagePage() {
                 </div>
             </section>
 
-            <section className="mb-6 rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
+            <section
+                id="fees"
+                className={[
+                    'mb-6 rounded-lg border border-gray-200 bg-white p-5 shadow-sm',
+                    phase === 'beforeInvitation' ? 'hidden' : '',
+                ].join(' ')}
+            >
                 <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                     <div>
                         <h2 className="text-lg font-semibold text-gray-900">会費設定</h2>
@@ -412,12 +442,17 @@ export default function EventManagePage() {
                 </div>
             </section>
 
-            <section className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
+            <section id="participants" className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
                 <div className="flex items-center justify-between">
                     <h2 className="text-lg font-semibold text-gray-900">参加者リスト</h2>
                     <p className="text-sm text-gray-500">最新の出欠状況を表示しています</p>
                 </div>
-                <div className="mt-4 rounded-md border border-dashed border-gray-200 bg-gray-50 p-4">
+                <div
+                    className={[
+                        'mt-4 rounded-md border border-dashed border-gray-200 bg-gray-50 p-4',
+                        canEditParticipants ? '' : 'hidden',
+                    ].join(' ')}
+                >
                     <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                         <div>
                             <h3 className="text-base font-semibold text-gray-900">CSVで一括追加</h3>
@@ -488,7 +523,12 @@ export default function EventManagePage() {
                     )}
                 </div>
 
-                <div className="mt-4 grid gap-3 sm:grid-cols-[2fr_2fr_auto] sm:items-end">
+                <div
+                    className={[
+                        'mt-4 grid gap-3 sm:grid-cols-[2fr_2fr_auto] sm:items-end',
+                        canEditParticipants ? '' : 'hidden',
+                    ].join(' ')}
+                >
                     <div>
                         <label className="block text-sm font-medium text-gray-700">メールアドレス</label>
                         <input
