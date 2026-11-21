@@ -7,6 +7,7 @@ import { NextResponse } from 'next/server';
 
 import { AttendanceType } from '@/generated/prisma/enums';
 import { getPrismaClient } from '@/lib/prisma';
+import { recordAttendanceHistory } from '@/utils/attendanceHistory';
 import { sendAttendanceConfirmationMail } from '@/utils/mail';
 
 import type { NextRequest } from 'next/server';
@@ -40,13 +41,22 @@ export async function GET(
     const newSecret = cuid();
     const newAttendance = decision === 'attend' ? AttendanceType.PRESENCE : AttendanceType.ABSENCE;
 
-    await prisma.attendance.update({
-        where: { eventId_userId: { eventId: attendance.eventId, userId: attendance.userId } },
-        data: {
+    await prisma.$transaction(async (tx) => {
+        await tx.attendance.update({
+            where: { eventId_userId: { eventId: attendance.eventId, userId: attendance.userId } },
+            data: {
+                attendance: newAttendance,
+                isMailOpened: true,
+                secret: newSecret,
+            },
+        });
+        await recordAttendanceHistory(tx, {
+            eventId: attendance.eventId,
+            userId: attendance.userId,
             attendance: newAttendance,
-            isMailOpened: true,
-            secret: newSecret,
-        },
+            comment: attendance.comment,
+            source: 'mail',
+        });
     });
 
     // 新しいトークンで完了メールを送信

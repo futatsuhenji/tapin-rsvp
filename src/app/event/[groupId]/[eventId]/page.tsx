@@ -9,6 +9,7 @@ import type { AttendancePayload, AttendanceStatus, EventPayload, ManageInfo } fr
 import { AttendanceType } from '@/generated/prisma/enums';
 import { getPrismaClient } from '@/lib/prisma';
 import { requireEventAccess } from '@/utils/action';
+import { recordAttendanceHistory } from '@/utils/attendanceHistory';
 import { getJwtFromCookieStore } from '@/utils/auth';
 
 async function saveAttendance(
@@ -29,10 +30,20 @@ async function saveAttendance(
     const where = { eventId_userId: { eventId, userId: user.id } };
     if (!(await prisma.attendance.findUnique({ where, select: { userId: true } }))) return null;
 
-    const updated = await prisma.attendance.update({
-        where,
-        data: { attendance: parsed.data.status, comment: parsed.data.comment },
-        select: { attendance: true, comment: true, updatedAt: true },
+    const updated = await prisma.$transaction(async (tx) => {
+        const result = await tx.attendance.update({
+            where,
+            data: { attendance: parsed.data.status, comment: parsed.data.comment },
+            select: { attendance: true, comment: true, updatedAt: true },
+        });
+        await recordAttendanceHistory(tx, {
+            eventId,
+            userId: user.id,
+            attendance: result.attendance,
+            comment: result.comment,
+            source: 'web',
+        });
+        return result;
     });
     return {
         status: updated.attendance ?? AttendanceType.UNANSWERED,

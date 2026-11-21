@@ -232,8 +232,27 @@ model Attendance {
   event Event @relation("EventAttendance", fields: [eventId], references: [id])
   user  User  @relation("EventAttendance", fields: [userId], references: [id])
 
+  histories AttendanceHistory[] @relation("AttendanceHistory")
+
   @@id([eventId, userId])
   @@map("attendances")
+}
+
+/// 出欠回答の変更履歴
+model AttendanceHistory {
+  id         String          @id @default(cuid())
+  eventId    String          @map("event_id")
+  userId     String          @map("user_id")
+  attendance AttendanceType?
+  comment    String?
+  /// 回答の経路（mail: メール内のボタン、web: Webページ、register: 当日の参加登録）
+  source     String
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz()
+
+  attendanceRecord Attendance @relation("AttendanceHistory", fields: [eventId, userId], references: [eventId, userId], onDelete: Cascade)
+
+  @@index([eventId, userId, createdAt])
+  @@map("attendance_histories")
 }
 
 /// 来場情報
