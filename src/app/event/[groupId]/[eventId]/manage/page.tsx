@@ -366,12 +366,15 @@ export default function EventManagePage() {
                         <SummaryRow label="出席" value={data.attendance.presence} total={data.attendance.total} color="bg-green-500" />
                         <SummaryRow label="遅刻・早退" value={data.attendance.partial} total={data.attendance.total} color="bg-amber-500" />
                         <SummaryRow label="欠席" value={data.attendance.absence} total={data.attendance.total} color="bg-red-500" />
-                        <SummaryRow label="開封" value={data.attendance.opened} total={data.attendance.total} color="bg-sky-500" />
                         <SummaryRow
                             label="未回答"
-                            value={data.attendance.unanswered - data.attendance.opened}
+                            value={data.attendance.unanswered}
                             total={data.attendance.total}
                             color="bg-gray-400"
+                            segments={[
+                                { label: '未開封', value: data.attendance.unanswered - data.attendance.opened, color: 'bg-gray-400' },
+                                { label: '開封済', value: data.attendance.opened, color: 'bg-sky-500' },
+                            ]}
                         />
                     </div>
                 </div>
@@ -591,16 +594,38 @@ export default function EventManagePage() {
     );
 }
 
-function SummaryRow({ label, value, total, color }: { label: string; value: number; total: number; color: string }) {
-    const ratio = total > 0 ? Math.round((value / total) * 100) : 0;
+function SummaryRow({
+    label,
+    value,
+    total,
+    color,
+    segments,
+}: {
+    label: string;
+    value: number;
+    total: number;
+    color: string;
+    segments?: { label: string; value: number; color: string }[];
+}) {
+    const toRatio = (v: number) => (total > 0 ? (v / total) * 100 : 0);
+    const bars = segments ?? [{ label, value, color }];
     return (
         <div>
             <div className="flex items-center justify-between text-sm text-gray-700">
-                <span>{label}</span>
+                <span>
+                    {label}
+                    {segments && (
+                        <span className="ml-2 text-xs text-gray-500">
+                            {segments.map((segment) => `${segment.label} ${segment.value}`).join(' / ')}
+                        </span>
+                    )}
+                </span>
                 <span className="font-semibold">{value} 名</span>
             </div>
-            <div className="mt-1 h-2 rounded-full bg-gray-100">
-                <div className={`h-full rounded-full ${color}`} style={{ width: `${ratio}%` }} />
+            <div className="mt-1 flex h-2 overflow-hidden rounded-full bg-gray-100">
+                {bars.map((bar) => (
+                    <div key={bar.label} className={`h-full ${bar.color}`} style={{ width: `${toRatio(bar.value)}%` }} />
+                ))}
             </div>
         </div>
     );
@@ -623,7 +648,7 @@ function statusLabel(status: DisplayStatus): string {
             return '出席';
         }
         case 'OPENED': {
-            return '開封';
+            return '未回答（開封済）';
         }
         case 'PRESENCE_PARTIALLY': {
             return '遅刻・早退';
