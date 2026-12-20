@@ -368,7 +368,7 @@ export default function EventManagePage() {
                         <SummaryRow label="欠席" value={data.attendance.absence} total={data.attendance.total} color="bg-red-500" />
                         <SummaryRow label="開封" value={data.attendance.opened} total={data.attendance.total} color="bg-sky-500" />
                         <SummaryRow
-                            label="参加申込者"
+                            label="未回答"
                             value={data.attendance.unanswered - data.attendance.opened}
                             total={data.attendance.total}
                             color="bg-gray-400"
@@ -634,7 +634,7 @@ function statusLabel(status: DisplayStatus): string {
         // eslint-disable-next-line unicorn/no-useless-switch-case
         case 'UNANSWERED':
         default: {
-            return '参加申込者';
+            return '未回答';
         }
     }
 }

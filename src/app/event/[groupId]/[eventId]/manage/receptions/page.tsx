@@ -57,7 +57,7 @@ function statusLabel(status: AttendanceStatus): string {
             return '欠席';
         }
         default: {
-            return '参加申込者';
+            return '未回答';
         }
     }
 }
