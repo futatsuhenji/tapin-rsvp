@@ -16,6 +16,7 @@ import { getEventMailSender, textToHtml } from '@/utils/eventMail';
 import { isInvitationSent } from '@/utils/invitation';
 import { recordDeliveryResults, sendMails } from '@/utils/mailSender';
 import { htmlToPlainText } from '@/utils/mailText';
+import { getVisitorListSharingNotice } from '@/utils/visitorListSharing';
 
 import type { JSONContent } from '@tiptap/react';
 import type { ActionResult } from '@/utils/action';
@@ -121,6 +122,24 @@ export async function getInvitation(groupId: string, eventId: string): Promise<I
 
 
 /**
+ * 参加者一覧の共有が有効かどうかを取得する。
+ *
+ * @param groupId - グループID
+ * @param eventId - イベントID
+ * @returns 参加者一覧の共有が有効であれば true
+ */
+export async function getVisitorListSharing(groupId: string, eventId: string): Promise<boolean> {
+    await requireEventManager(groupId, eventId);
+    const prisma = await getPrismaClient();
+    const event = await prisma.event.findUniqueOrThrow({
+        where: { id: eventId },
+        select: { allowVisitorListSharing: true },
+    });
+    return event.allowVisitorListSharing;
+}
+
+
+/**
  * 招待メールを作成する。
  *
  * @param groupId - グループID
@@ -211,6 +230,9 @@ export async function sendInvitation(
 
     const origin = process.env.NEXT_PUBLIC_APP_URL!;
     const customHtml = (mail.custom as CustomMail | null)?.html ?? null;
+    // 参加者一覧を共有するイベントでは、その旨を招待メールに明記する
+    const sharing = await prisma.event.findUnique({ where: { id: eventId }, select: { allowVisitorListSharing: true } });
+    const sharingNotice = getVisitorListSharingNotice(Boolean(sharing?.allowVisitorListSharing));
 
     const jobs = attendees.map((attendee) => {
         const attendLink = buildAttendanceLink({ origin, groupId, eventId, token: attendee.secret, action: 'attend' });
@@ -221,17 +243,17 @@ export async function sendInvitation(
             ? `
                 <div style="font-size:14px;line-height:1.6;">
                     ${customHtml}
+                    ${sharingNotice.html}
                     <div style="margin-top:16px;display:flex;gap:12px;align-items:center;">
                         <a href="${attendLink}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-weight:600;">出席</a>
                         <a href="${absenceLink}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#dc2626;color:#fff;text-decoration:none;font-weight:600;">欠席</a>
                     </div>
                 </div>
             `
-            : DefaultMailHtml(textToHtml(mail.content || ''), attendLink, absenceLink);
+            : DefaultMailHtml(`${textToHtml(mail.content || '')}${sharingNotice.html}`, attendLink, absenceLink);
 
-        const text = customHtml
-            ? `${htmlToPlainText(customHtml)}\n\n出席: ${attendLink}\n欠席: ${absenceLink}`
-            : `${mail.content || ''}\n\n出席: ${attendLink}\n欠席: ${absenceLink}`;
+        const body = customHtml ? htmlToPlainText(customHtml) : (mail.content || '');
+        const text = `${body}${sharingNotice.text}\n\n出席: ${attendLink}\n欠席: ${absenceLink}`;
 
         const message: MailMessage = {
             to: attendee.user.email,

@@ -211,6 +211,24 @@ export default function EventParticipantPage({
                     </div>
                 </section>
 
+                {event.allowVisitorListSharing && showReceptionCode && attendance && (
+                    <section className="mt-6 rounded-lg bg-white p-6 shadow-sm border border-gray-100">
+                        <h2 className="text-lg font-semibold text-gray-900">出席者の一覧</h2>
+                        {attendance.status === 'PRESENCE' || attendance.status === 'PRESENCE_PARTIALLY' ? (
+                            <Link
+                                href={`/event/${groupId}/${eventId}/attendees`}
+                                className="mt-2 inline-flex text-sm text-blue-600 hover:underline"
+                            >
+                                出席者の一覧を見る
+                            </Link>
+                        ) : (
+                            <p className="mt-2 text-sm text-gray-600">
+                                このイベントでは出席者の一覧が共有されます。出席と回答すると閲覧できます。
+                            </p>
+                        )}
+                    </section>
+                )}
+
                 {/* ログイン中の参加者のみ（出欠登録用トークンでは表示しない） */}
                 {showReceptionCode && attendance && attendance.status !== 'ABSENCE' && (
                     <section className="mt-6 rounded-lg bg-white p-6 shadow-sm border border-gray-100">

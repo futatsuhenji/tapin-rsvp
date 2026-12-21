@@ -12,6 +12,7 @@ import { buildAttendanceLink } from '@/utils/attendance';
 import { parseCsv, resolveColumnIndex } from '@/utils/csv';
 import { getEventMailSender, textToHtml } from '@/utils/eventMail';
 import { recordDeliveryResults, sendMails } from '@/utils/mailSender';
+import { getVisitorListSharingNotice } from '@/utils/visitorListSharing';
 
 import type { ActionResult } from '@/utils/action';
 
@@ -441,12 +442,15 @@ export async function importMembers(groupId: string, eventId: string, form: Form
         where: { id: eventId },
         select: {
             registrationEndsAt: true,
+            allowVisitorListSharing: true,
             eventMail: { select: { title: true, content: true } },
         },
     });
     if (event.registrationEndsAt && event.registrationEndsAt < new Date()) {
         return failure('回答期限を過ぎています');
     }
+
+    const sharingNotice = getVisitorListSharingNotice(event.allowVisitorListSharing);
 
     const mailSent = event.eventMail
         ? (await prisma.attendance.count({ where: { eventId, attendance: { not: null } } })) > 0
@@ -515,6 +519,7 @@ export async function importMembers(groupId: string, eventId: string, form: Form
             const html = `
                 <div style="font-size:14px;line-height:1.6;">
                     ${textToHtml(eventMail.content || '')}
+                    ${sharingNotice.html}
                     <div style="margin-top:16px;display:flex;gap:12px;align-items:center;">
                         ${button('出席', attendLink, '#2563eb')}
                         ${button('欠席', absenceLink, '#dc2626')}
@@ -527,7 +532,7 @@ export async function importMembers(groupId: string, eventId: string, form: Form
                     to: target.email,
                     subject: eventMail.title,
                     html: `<!DOCTYPE html><html lang="ja"><body>${html}</body></html>`,
-                    text: `${eventMail.content || ''}\n\n出席: ${attendLink}\n欠席: ${absenceLink}`,
+                    text: `${eventMail.content || ''}${sharingNotice.text}\n\n出席: ${attendLink}\n欠席: ${absenceLink}`,
                 },
             };
         });
