@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { getPrismaClient } from '@/lib/prisma';
-import { issueJwt, validateEmailVerificationToken } from '@/utils/auth';
+import { sanitizeRedirectPath, setSessionCookie, validateEmailVerificationToken } from '@/utils/auth';
 
 import type { NextRequest } from 'next/server';
 
@@ -35,14 +35,6 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ message: 'Invalid or expired token' }, { status: 400 });
     }
 
-    const [jwt, payload] = await issueJwt({ id: user.id, email: user.email });
-    const response = new NextResponse(null, { status: 302, headers: { Location: redirectUrl ?? '/mypage' } });
-    response.cookies.set('auth_token', jwt, {
-        expires: new Date(payload.exp! * 1000),
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'strict',
-        priority: 'high',
-    });
-    return response;
+    await setSessionCookie({ id: user.id, email: user.email });
+    return new NextResponse(null, { status: 302, headers: { Location: sanitizeRedirectPath(redirectUrl) } });
 }
