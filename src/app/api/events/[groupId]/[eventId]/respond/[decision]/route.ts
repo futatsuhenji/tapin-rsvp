@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server';
 
 import { AttendanceType } from '@/generated/prisma/enums';
 import { getPrismaClient } from '@/lib/prisma';
+import { recordAttendanceHistory } from '@/utils/attendanceHistory';
 import { buildAttendanceAuthUrl, buildAttendanceRespondPath } from '@/utils/attendance';
 import { getAttendanceTokenFromCookieStore, getJwtFromCookieStore } from '@/utils/auth';
 import { sendAttendanceConfirmationMail } from '@/utils/mail';
@@ -66,12 +67,21 @@ export async function GET(
 
     const newAttendance = decision === 'attend' ? AttendanceType.PRESENCE : AttendanceType.ABSENCE;
     // リンクは繰り返し使用できるため、トークン（secret）は再生成しない
-    await prisma.attendance.update({
-        where: { eventId_userId: { eventId, userId } },
-        data: {
+    await prisma.$transaction(async (tx) => {
+        await tx.attendance.update({
+            where: { eventId_userId: { eventId, userId } },
+            data: {
+                attendance: newAttendance,
+                isMailOpened: true,
+            },
+        });
+        await recordAttendanceHistory(tx, {
+            eventId,
+            userId,
             attendance: newAttendance,
-            isMailOpened: true,
-        },
+            comment: attendance.comment,
+            source: 'mail',
+        });
     });
 
     try {

@@ -3,6 +3,7 @@
 
 import { NextResponse } from 'next/server';
 
+import { recordAttendanceHistory } from '@/utils/attendanceHistory';
 import { AttendanceType } from '@/generated/prisma/enums';
 import { getPrismaClient } from '@/lib/prisma';
 import { getJwtFromCookieStore } from '@/utils/auth';
@@ -64,10 +65,18 @@ export async function GET(
                 select: { id: true },
             });
 
-            await tx.attendance.upsert({
+            const attendance = await tx.attendance.upsert({
                 where: { eventId_userId: { eventId, userId: user.id } },
                 create: { eventId, userId: user.id, attendance: AttendanceType.PRESENCE },
                 update: { attendance: AttendanceType.PRESENCE },
+                select: { comment: true },
+            });
+            await recordAttendanceHistory(tx, {
+                eventId,
+                userId: user.id,
+                attendance: AttendanceType.PRESENCE,
+                comment: attendance.comment,
+                source: 'register',
             });
 
             await tx.reception.upsert({

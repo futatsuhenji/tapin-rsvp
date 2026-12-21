@@ -16,6 +16,7 @@ import {
     removeMember,
 } from './actions';
 import type { AttendanceStatus, Attendee, FeeData, ImportSummary, ManageData } from './actions';
+import AttendanceHistoryButton from './_components/attendanceHistoryButton';
 import { EventPhaseNavigator, PhaseGuide } from './_components/eventPhaseView';
 import { sendInvitation } from './invitation/actions';
 import { getEventPhase } from '@/utils/eventPhase';
@@ -643,23 +644,31 @@ export default function EventManagePage() {
                                     <td className="px-4 py-2 text-gray-700">{attendee.comment ?? '—'}</td>
                                     <td className="px-4 py-2 text-gray-600">{formatDateTime(attendee.updatedAt)}</td>
                                     <td className="px-4 py-2">
-                                        <button
-                                            type="button"
-                                            onClick={async () => {
-                                                if (!groupId || !eventId) return;
-                                                const confirmed = globalThis.confirm('この参加者を削除しますか？');
-                                                if (!confirmed) return;
-                                                const result = await removeMember(groupId, eventId, attendee.id);
-                                                if (!result.ok) {
-                                                    alert(result.message);
-                                                    return;
-                                                }
-                                                await reload(true);
-                                            }}
-                                            className="inline-flex items-center rounded-md border border-red-200 px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
-                                        >
-                                            削除
-                                        </button>
+                                        <div className="flex flex-wrap gap-2">
+                                            <AttendanceHistoryButton
+                                                groupId={groupId}
+                                                eventId={eventId}
+                                                userId={attendee.id}
+                                                userName={attendee.name}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={async () => {
+                                                    if (!groupId || !eventId) return;
+                                                    const confirmed = globalThis.confirm('この参加者を削除しますか？');
+                                                    if (!confirmed) return;
+                                                    const result = await removeMember(groupId, eventId, attendee.id);
+                                                    if (!result.ok) {
+                                                        alert(result.message);
+                                                        return;
+                                                    }
+                                                    await reload(true);
+                                                }}
+                                                className="inline-flex items-center rounded-md border border-red-200 px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
+                                            >
+                                                削除
+                                            </button>
+                                        </div>
                                     </td>
                                 </tr>
                             ))}

@@ -9,6 +9,7 @@ import type { AttendancePayload, AttendanceStatus, EventPayload, ManageInfo } fr
 import { AttendanceType } from '@/generated/prisma/enums';
 import { getPrismaClient } from '@/lib/prisma';
 import { buildEventPageLink } from '@/utils/attendance';
+import { recordAttendanceHistory } from '@/utils/attendanceHistory';
 import { getAttendanceTokenFromCookieStore, getJwtFromCookieStore } from '@/utils/auth';
 import { sendAttendanceConfirmationMail } from '@/utils/mail';
 
@@ -54,16 +55,26 @@ async function saveAttendance(
     // 回答期限後は回答を受け付けない
     if (current.event.registrationEndsAt && current.event.registrationEndsAt < new Date()) return null;
 
-    const updated = await prisma.attendance.update({
-        where,
-        data: { attendance: parsed.data.status, comment: parsed.data.comment },
-        select: {
-            attendance: true,
-            comment: true,
-            updatedAt: true,
-            secret: true,
-            user: { select: { email: true, name: true } },
-        },
+    const updated = await prisma.$transaction(async (tx) => {
+        const result = await tx.attendance.update({
+            where,
+            data: { attendance: parsed.data.status, comment: parsed.data.comment },
+            select: {
+                attendance: true,
+                comment: true,
+                updatedAt: true,
+                secret: true,
+                user: { select: { email: true, name: true } },
+            },
+        });
+        await recordAttendanceHistory(tx, {
+            eventId,
+            userId: requester.userId,
+            attendance: result.attendance,
+            comment: result.comment,
+            source: 'web',
+        });
+        return result;
     });
 
     // メールのリンクから回答した参加者には、従来どおり回答控えを送る

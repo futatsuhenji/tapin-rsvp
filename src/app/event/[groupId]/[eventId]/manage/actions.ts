@@ -564,3 +564,36 @@ export async function importMembers(groupId: string, eventId: string, form: Form
         mailSent,
     });
 }
+
+
+/** 出欠回答の変更履歴 */
+export type AttendanceHistoryItem = {
+    attendance: AttendanceStatus | null;
+    comment: string | null;
+    source: string;
+    createdAt: string;
+};
+
+
+/**
+ * 参加者の出欠回答の変更履歴を取得する（新しい順）。
+ *
+ * @param groupId - グループID
+ * @param eventId - イベントID
+ * @param userId - 参加者のユーザーID
+ * @returns 変更履歴
+ */
+export async function getAttendanceHistory(
+    groupId: string,
+    eventId: string,
+    userId: string,
+): Promise<AttendanceHistoryItem[]> {
+    await requireEventManager(groupId, eventId);
+    const prisma = await getPrismaClient();
+    const histories = await prisma.attendanceHistory.findMany({
+        where: { eventId, userId },
+        select: { attendance: true, comment: true, source: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+    });
+    return histories.map((history) => ({ ...history, createdAt: history.createdAt.toISOString() }));
+}
