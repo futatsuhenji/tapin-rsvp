@@ -7,43 +7,8 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 
-import { honoClient } from '@/lib/hono';
-
-
-type AttendanceStatus = 'PRESENCE' | 'PRESENCE_PARTIALLY' | 'ABSENCE' | 'UNANSWERED';
-
-type Attendee = {
-    id: string;
-    name: string;
-    email: string;
-    response: AttendanceStatus;
-    comment?: string | null;
-    updatedAt: string;
-    isRecepted: boolean;
-    receptionUpdatedAt?: string | null;
-    feeAmount: number | null;
-    feePaid: number;
-};
-
-type ReceptionData = {
-    event: {
-        name: string;
-        place?: string | null;
-        startsAt?: string | null;
-        endsAt?: string | null;
-    };
-    reception: {
-        total: number;
-        checkedIn: number;
-        pending: number;
-    };
-    fee: {
-        totalDue: number;
-        totalPaid: number;
-        remaining: number;
-    };
-    attendees: Attendee[];
-};
+import { getReceptionData, updateReception } from './actions';
+import type { Attendee, AttendanceStatus, ReceptionData } from './actions';
 
 type FetchState = 'idle' | 'loading' | 'error';
 
@@ -119,18 +84,7 @@ export default function ReceptionManagePage() {
         setFetchState('loading');
         setFetchError('');
         try {
-            const response = await honoClient.api.events[':groupId'][':eventId'].manage.receptions.$get({
-                param: { groupId, eventId },
-            });
-
-            if (!response.ok) {
-                setFetchState('error');
-                setFetchError('データの取得に失敗しました');
-                return;
-            }
-
-            const body = await response.json() as ReceptionData;
-            setData(body);
+            setData(await getReceptionData(groupId, eventId));
             setFetchState('idle');
         } catch (e) {
             console.error(e);
@@ -207,23 +161,18 @@ export default function ReceptionManagePage() {
         setActionMessage('');
         setPartialErrors((previous) => ({ ...previous, [attendee.id]: '' }));
         try {
-            const response = await honoClient.api.events[':groupId'][':eventId'].manage.receptions.$post({
-                param: { groupId, eventId },
-                json: {
-                    userId: attendee.id,
-                    receipted: amount,
-                    amount: attendee.feeAmount ?? undefined,
-                },
+            const result = await updateReception(groupId, eventId, {
+                userId: attendee.id,
+                receipted: amount,
+                amount: attendee.feeAmount ?? undefined,
             });
 
-            if (!response.ok) {
-                const body = await response.json().catch(() => null) as { message?: string } | null;
-                setActionMessage(body?.message ?? '会費の更新に失敗しました');
+            if (!result.ok) {
+                setActionMessage(result.message);
                 return;
             }
 
-            const payload = await response.json() as { attendee: Attendee };
-            updateAttendee(payload.attendee);
+            updateAttendee(result.data);
             setActionMessage(message.success);
             setPartialEditingId(null);
             setConfirming(null);
@@ -241,20 +190,14 @@ export default function ReceptionManagePage() {
         setUpdatingId(attendeeId);
         setActionMessage('');
         try {
-            const response = await honoClient.api.events[':groupId'][':eventId'].manage.receptions.$post({
-                param: { groupId, eventId },
-                json: { userId: attendeeId, isRecepted: next },
-            });
+            const result = await updateReception(groupId, eventId, { userId: attendeeId, isRecepted: next });
 
-            if (!response.ok) {
-                const body = await response.json().catch(() => null) as { message?: string } | null;
-                setActionMessage(body?.message ?? '更新に失敗しました');
+            if (!result.ok) {
+                setActionMessage(result.message);
                 return;
             }
 
-            const payload = await response.json() as { attendee: Attendee };
-
-            updateAttendee({ ...payload.attendee });
+            updateAttendee(result.data);
             setActionMessage(next ? '受付済みにしました' : '受付を取り消しました');
         } catch (e) {
             console.error(e);

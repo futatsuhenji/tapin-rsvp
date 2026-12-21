@@ -5,7 +5,6 @@ import { Hono } from 'hono';
 
 import invitation from './manage/invitation';
 import members from './manage/members';
-import receptions from './manage/receptions';
 import fees from './manage/fees';
 import smtp from './manage/smtp';
 import { getPrismaClient } from '@/lib/prisma';
@@ -119,7 +118,6 @@ const app = new Hono()
     })
     .route('/invitation', invitation)
     .route('/members', members)
-    .route('/receptions', receptions)
     .route('/fees', fees)
     .route('/smtp', smtp);
 

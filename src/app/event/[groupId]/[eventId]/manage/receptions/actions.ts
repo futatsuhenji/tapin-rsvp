@@ -1,0 +1,240 @@
+// SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
+// SPDX-License-Identifier: AGPL-3.0-only
+
+'use server';
+
+import { z } from 'zod';
+
+import { AttendanceType } from '@/generated/prisma/enums';
+import { getMailTransporter } from '@/lib/nodemailer';
+import { getPrismaClient } from '@/lib/prisma';
+import { failure, requireEventManager, success } from '@/utils/action';
+import { getEnvironmentValueOrThrow } from '@/utils/environ';
+
+import type { ActionResult } from '@/utils/action';
+
+
+export type AttendanceStatus = AttendanceType;
+
+export type Attendee = {
+    id: string;
+    name: string;
+    email: string;
+    response: AttendanceStatus;
+    comment?: string | null;
+    updatedAt: string;
+    isRecepted: boolean;
+    receptionUpdatedAt?: string | null;
+    feeAmount: number | null;
+    feePaid: number;
+};
+
+export type ReceptionData = {
+    event: {
+        name: string;
+        place?: string | null;
+        startsAt?: string | null;
+        endsAt?: string | null;
+    };
+    reception: {
+        total: number;
+        checkedIn: number;
+        pending: number;
+    };
+    fee: {
+        totalDue: number;
+        totalPaid: number;
+        remaining: number;
+    };
+    attendees: Attendee[];
+};
+
+export type ReceptionUpdate = {
+    userId: string;
+    isRecepted?: boolean;
+    receipted?: number;
+    amount?: number;
+};
+
+const receptionUpdateSchema = z.object({
+    userId: z.cuid(),
+    isRecepted: z.boolean().optional(),
+    receipted: z.number().int().nonnegative().optional(),
+    amount: z.number().int().nonnegative().optional(),
+}).refine((value) => value.isRecepted !== undefined || value.receipted !== undefined || value.amount !== undefined, {
+    message: 'No update specified',
+});
+
+
+/**
+ * 当日受付の状況を取得する。
+ *
+ * @param groupId - グループID
+ * @param eventId - イベントID
+ * @returns 受付状況
+ */
+export async function getReceptionData(groupId: string, eventId: string): Promise<ReceptionData> {
+    await requireEventManager(groupId, eventId);
+    const prisma = await getPrismaClient();
+    const event = await prisma.event.findUniqueOrThrow({
+        where: { id: eventId },
+        select: {
+            name: true,
+            place: true,
+            startsAt: true,
+            endsAt: true,
+            attendances: {
+                select: {
+                    attendance: true,
+                    comment: true,
+                    updatedAt: true,
+                    user: { select: { id: true, name: true, email: true } },
+                },
+                orderBy: { createdAt: 'asc' },
+            },
+            receptions: {
+                select: { visitorId: true, isRecepted: true, updatedAt: true },
+            },
+            feeReceipts: {
+                select: { visitorId: true, amount: true, receipted: true },
+            },
+        },
+    });
+
+    const receptionMap = new Map(event.receptions.map((reception) => [reception.visitorId, reception] as const));
+    const feeMap = new Map(event.feeReceipts.map((fee) => [fee.visitorId, fee] as const));
+
+    const attendees = event.attendances
+        .map((attendance): Attendee => {
+            const reception = receptionMap.get(attendance.user.id);
+            const fee = feeMap.get(attendance.user.id);
+            return {
+                ...attendance.user,
+                response: attendance.attendance ?? AttendanceType.UNANSWERED,
+                comment: attendance.comment,
+                updatedAt: attendance.updatedAt.toISOString(),
+                isRecepted: reception?.isRecepted ?? false,
+                receptionUpdatedAt: reception?.updatedAt.toISOString() ?? null,
+                feeAmount: fee?.amount ?? null,
+                feePaid: fee?.receipted ?? 0,
+            };
+        })
+        // eslint-disable-next-line unicorn/no-array-sort
+        .sort((a, b) => a.name.localeCompare(b.name, 'ja') || a.email.localeCompare(b.email, 'ja'));
+
+    const checkedIn = attendees.filter((attendee) => attendee.isRecepted).length;
+    const feeTotal = attendees.reduce((sum, attendee) => sum + (attendee.feeAmount ?? 0), 0);
+    const feePaid = attendees.reduce((sum, attendee) => sum + attendee.feePaid, 0);
+
+    return {
+        event: {
+            name: event.name,
+            place: event.place,
+            startsAt: event.startsAt?.toISOString() ?? null,
+            endsAt: event.endsAt?.toISOString() ?? null,
+        },
+        reception: {
+            total: attendees.length,
+            checkedIn,
+            pending: attendees.length - checkedIn,
+        },
+        fee: {
+            totalDue: feeTotal,
+            totalPaid: feePaid,
+            remaining: Math.max(feeTotal - feePaid, 0),
+        },
+        attendees,
+    };
+}
+
+
+/**
+ * 参加者の受付状況・会費の徴収状況を更新する。
+ *
+ * 徴収額が指定された場合は、参加者に領収メールを送信する。
+ *
+ * @param groupId - グループID
+ * @param eventId - イベントID
+ * @param update - 更新内容
+ * @returns 更新後の参加者情報
+ */
+export async function updateReception(
+    groupId: string,
+    eventId: string,
+    update: ReceptionUpdate,
+): Promise<ActionResult<Attendee>> {
+    await requireEventManager(groupId, eventId);
+    const parsed = receptionUpdateSchema.safeParse(update);
+    if (!parsed.success) return failure('更新内容が正しくありません');
+    const { userId, isRecepted, receipted, amount } = parsed.data;
+
+    const prisma = await getPrismaClient();
+    const transporter = await getMailTransporter();
+    return await prisma.$transaction(async (tx) => {
+        const event = await tx.event.findUniqueOrThrow({ where: { id: eventId }, select: { name: true } });
+
+        const attendance = await tx.attendance.findUnique({
+            where: { eventId_userId: { eventId, userId } },
+            select: {
+                attendance: true,
+                comment: true,
+                updatedAt: true,
+                user: { select: { id: true, name: true, email: true } },
+            },
+        });
+        if (!attendance) return failure('参加者が見つかりません');
+
+        const reception = isRecepted === undefined
+            ? await tx.reception.findUnique({
+                where: { eventId_visitorId: { eventId, visitorId: userId } },
+                select: { isRecepted: true, updatedAt: true },
+            })
+            : await tx.reception.upsert({
+                where: { eventId_visitorId: { eventId, visitorId: userId } },
+                create: { eventId, visitorId: userId, isRecepted },
+                update: { isRecepted },
+                select: { isRecepted: true, updatedAt: true },
+            });
+
+        const fee = (receipted !== undefined || amount !== undefined)
+            ? await tx.eventFee.upsert({
+                where: { eventId_visitorId: { eventId, visitorId: userId } },
+                create: { eventId, visitorId: userId, amount: amount ?? 0, receipted: receipted ?? 0 },
+                update: { amount, receipted },
+                select: { amount: true, receipted: true },
+            })
+            : await tx.eventFee.findUnique({
+                where: { eventId_visitorId: { eventId, visitorId: userId } },
+                select: { amount: true, receipted: true },
+            });
+
+        if (typeof receipted === 'number' && receipted > 0 && attendance.user.email && event.name) {
+            const receiptAtText = new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' });
+            const remainingDue = typeof fee?.amount === 'number' ? Math.max(fee.amount - receipted, 0) : null;
+            const remainingText = remainingDue && remainingDue > 0 ? `\n未収金額: ${remainingDue} 円` : '';
+
+            // 応答を遅らせないよう、メール送信の完了は待たない。
+            transporter
+                .sendMail({
+                    from: `Tap'in出欠 <${await getEnvironmentValueOrThrow('SMTP_USER')}>`,
+                    to: attendance.user.email,
+                    subject: '会費領収書のご案内',
+                    text: `${attendance.user.name ?? ''} 様\n\nイベント「${event.name}」の会費を領収しました。\n領収金額: ${receipted} 円${remainingText}\n領収日時: ${receiptAtText}\n\n本メールにお心当たりがない場合はこのまま破棄してください。`,
+                })
+                .catch((e) => {
+                    console.error('Failed to send receipt email', e);
+                });
+        }
+
+        return success<Attendee>({
+            ...attendance.user,
+            response: attendance.attendance ?? AttendanceType.UNANSWERED,
+            comment: attendance.comment,
+            updatedAt: attendance.updatedAt.toISOString(),
+            isRecepted: reception?.isRecepted ?? false,
+            receptionUpdatedAt: reception?.updatedAt.toISOString() ?? null,
+            feeAmount: fee?.amount ?? null,
+            feePaid: fee?.receipted ?? 0,
+        });
+    });
+}
