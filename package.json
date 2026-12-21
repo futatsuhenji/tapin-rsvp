@@ -1,10 +1,10 @@
 {
-  "name": "tapin-attendance",
-  "version": "0.6.1",
+  "name": "tapin-rsvp",
+  "version": "0.7.0",
   "private": true,
-  "homepage": "https://github.com/futatsuhenji/tapin-attendance",
+  "homepage": "https://github.com/futatsuhenji/tapin-rsvp",
   "bugs": {
-    "url": "https://github.com/futatsuhenji/tapin-attendance/issues"
+    "url": "https://github.com/futatsuhenji/tapin-rsvp/issues"
   },
   "license": "AGPL-3.0-only",
   "author": "Futatsu Henji",
@@ -25,7 +25,7 @@
       "url": "https://github.com/yokoyama4580"
     }
   ],
-  "repository": "github:futatsuhenji/tapin-attendance",
+  "repository": "github:futatsuhenji/tapin-rsvp",
   "scripts": {
     "dev": "next dev",
     "build": "pnpm run prisma:generate && next build",
