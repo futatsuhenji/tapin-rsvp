@@ -4,9 +4,10 @@
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 
-import { Hono } from 'hono';
-
 import { getPrismaClient } from '@/lib/prisma';
+
+import type { NextRequest } from 'next/server';
+
 
 const LOGO_HEADERS = {
     'Content-Type': 'image/png',
@@ -26,33 +27,31 @@ async function getLogoImage(): Promise<Uint8Array<ArrayBuffer>> {
     return cachedLogo;
 }
 
-const app = new Hono()
-    .get('/', async (c) => {
-        const prisma = await getPrismaClient();
-        const token = c.req.query('token');
 
-        if (token) {
-            try {
-                await prisma.attendance.updateMany({
-                    where: {
-                        secret: token,
-                    },
-                    data: {
-                        isMailOpened: true,
-                    },
-                });
-            } catch (e) {
-                console.error('Failed to record mail open', e);
-            }
-        } else {
-            console.warn('Missing parameters for mail open tracking');
+// メール開封の計測用画像として読み込まれるため、Server ActionではなくRoute Handlerとして提供する。
+export async function GET(request: NextRequest) {
+    const token = request.nextUrl.searchParams.get('token');
+
+    if (token) {
+        try {
+            const prisma = await getPrismaClient();
+            await prisma.attendance.updateMany({
+                where: { secret: token },
+                data: { isMailOpened: true },
+            });
+        } catch (e) {
+            console.error('Failed to record mail open', e);
         }
+    } else {
+        console.warn('Missing parameters for mail open tracking');
+    }
 
-        const logo = await getLogoImage();
-        return c.body(logo, 200, {
+    const logo = await getLogoImage();
+    return new Response(logo, {
+        status: 200,
+        headers: {
             ...LOGO_HEADERS,
             'Content-Length': `${logo.byteLength}`,
-        });
+        },
     });
-
-export default app;
+}

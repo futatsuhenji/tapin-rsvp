@@ -7,16 +7,12 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 
-import { honoClient } from '@/lib/hono';
-
-
-type Administrator = {
-    id: string;
-    name: string;
-    email: string;
-    role: 'owner' | 'admin';
-    addedAt: string | null;
-};
+import {
+    addAdministrator as addAdministratorAction,
+    getAdministrators,
+    removeAdministrator as removeAdministratorAction,
+} from './actions';
+import type { Administrator } from './actions';
 
 type FetchState = 'idle' | 'loading' | 'error';
 
@@ -48,16 +44,7 @@ export default function AdministratorsPage() {
         setFetchState('loading');
         setError(null);
         try {
-            const response = await honoClient.api.events[':groupId'][':eventId'].manage.administrators.$get({
-                param: { groupId, eventId },
-            });
-            if (!response.ok) {
-                setFetchState('error');
-                setError('管理者リストの取得に失敗しました。');
-                return;
-            }
-            const data = await response.json();
-            setAdministrators(data.administrators ?? []);
+            setAdministrators(await getAdministrators(groupId, eventId));
             setFetchState('idle');
         } catch (e) {
             console.error('Failed to load administrators', e);
@@ -72,17 +59,13 @@ export default function AdministratorsPage() {
         setError(null);
         setFetchState('loading');
         try {
-            const response = await honoClient.api.events[':groupId'][':eventId'].manage.administrators.$post({
-                param: { groupId, eventId },
-                json: { email: email.trim() },
-            });
-            if (response.ok) {
+            const result = await addAdministratorAction(groupId, eventId, email.trim());
+            if (result.ok) {
                 setEmail('');
                 setMessage('管理者を追加しました。');
                 await loadAdministrators();
             } else {
-                const body = await response.json().catch(() => ({ message: '追加に失敗しました。' }));
-                setError(body.message || '追加に失敗しました。');
+                setError(result.message);
                 setFetchState('idle');
             }
         } catch (e) {
@@ -98,16 +81,12 @@ export default function AdministratorsPage() {
         setError(null);
         setMessage(null);
         try {
-            const response = await honoClient.api.events[':groupId'][':eventId'].manage.administrators.$delete({
-                param: { groupId, eventId },
-                json: { userId },
-            });
-            if (response.ok) {
+            const result = await removeAdministratorAction(groupId, eventId, userId);
+            if (result.ok) {
                 setMessage('管理者を削除しました。');
                 await loadAdministrators();
             } else {
-                const body = await response.json().catch(() => ({ message: '削除に失敗しました。' }));
-                setError(body.message || '削除に失敗しました。');
+                setError(result.message);
             }
         } catch (e) {
             console.error('Failed to remove administrator', e);

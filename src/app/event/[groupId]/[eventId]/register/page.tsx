@@ -7,6 +7,9 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 
+import { requestRegistration } from './actions';
+import { requestEmailVerification } from '@/app/login/actions';
+
 type SubmitState = 'idle' | 'submitting' | 'done' | 'error';
 
 const statusMessages: Record<string, { tone: 'success' | 'error'; text: string }> = {
@@ -48,38 +51,19 @@ export default function EventRegisterPage() {
         setMessage('');
 
         try {
-            const requestResponse = await fetch(`/api/events/${groupId}/${eventId}/register/request`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    name: name.trim(),
-                    email: email.trim(),
-                }),
-            });
-
-            if (!requestResponse.ok) {
-                const payload = await requestResponse.json().catch(() => null) as { message?: string } | null;
+            const requestResult = await requestRegistration(groupId, eventId, email.trim(), name.trim());
+            if (!requestResult.ok) {
                 setSubmitState('error');
-                setMessage(payload?.message ?? '確認メール送信の準備に失敗しました。');
+                setMessage(requestResult.message);
                 return;
             }
 
-            const requestPayload = await requestResponse.json() as { registrationToken: string };
-            const redirectUrl = `/api/events/${groupId}/${eventId}/register/complete?token=${encodeURIComponent(requestPayload.registrationToken)}`;
+            const redirectUrl = `/api/events/${groupId}/${eventId}/register/complete?token=${encodeURIComponent(requestResult.data)}`;
 
-            const verifyResponse = await fetch('/api/auth/email/request', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    email: email.trim(),
-                    redirectUrl,
-                }),
-            });
-
-            if (!verifyResponse.ok) {
-                const payload = await verifyResponse.json().catch(() => null) as { message?: string } | null;
+            const verifyResult = await requestEmailVerification(email.trim(), redirectUrl);
+            if (!verifyResult.ok) {
                 setSubmitState('error');
-                setMessage(payload?.message ?? '確認メールの送信に失敗しました。');
+                setMessage(verifyResult.message);
                 return;
             }
 

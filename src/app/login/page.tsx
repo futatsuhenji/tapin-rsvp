@@ -6,6 +6,8 @@
 import { FormEvent, Suspense, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 
+import { requestEmailVerification } from './actions';
+
 function LoginContent() {
     const searchParameters = useSearchParams();
     const redirectUrl = useMemo(
@@ -28,18 +30,13 @@ function LoginContent() {
         setStatus('loading');
         setMessage('');
         try {
-            const response = await fetch('/api/auth/email/request', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: trimmedEmail, redirectUrl }),
-            });
-            if (response.ok) {
+            const result = await requestEmailVerification(trimmedEmail, redirectUrl);
+            if (result.ok) {
                 setStatus('success');
                 setMessage('認証リンクを送信しました。メールボックスを確認してください。');
             } else {
-                const data = await response.json().catch(() => null);
                 setStatus('error');
-                setMessage(data?.message ?? '送信に失敗しました。時間をおいて再度お試しください。');
+                setMessage(result.message);
             }
         } catch (e) {
             console.error(e);

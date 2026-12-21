@@ -1,0 +1,100 @@
+// SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import 'server-only';
+
+import { notFound, redirect } from 'next/navigation';
+
+import { getPrismaClient } from '@/lib/prisma';
+import { getJwtFromCookieStore } from '@/utils/auth';
+import { hasEventAccessPermission, hasEventManagementPermission } from '@/utils/permission';
+
+
+/**
+ * Server Actionの実行結果。
+ *
+ * 本番環境ではServer Actionで投げた例外のメッセージがクライアントに伝わらないため、
+ * 利用者に表示するエラーメッセージは戻り値で返す。
+ */
+export type ActionResult<T = undefined> =
+    | { ok: true; data: T }
+    | { ok: false; message: string };
+
+
+/**
+ * 成功結果を生成する。
+ *
+ * @param data - 返却するデータ
+ * @returns 成功結果
+ */
+export function success(): ActionResult;
+export function success<T>(data: T): ActionResult<T>;
+export function success<T>(data?: T): ActionResult<T | undefined> {
+    return { ok: true, data };
+}
+
+
+/**
+ * 失敗結果を生成する。
+ *
+ * @param message - 利用者に表示するエラーメッセージ
+ * @returns 失敗結果
+ */
+export function failure(message: string): { ok: false; message: string } {
+    return { ok: false, message };
+}
+
+
+/**
+ * ログイン中のユーザーを取得する。未ログインの場合はログインページへリダイレクトする。
+ *
+ * @returns ログイン中のユーザー
+ */
+export async function requireUser(): Promise<{ id: string; email: string }> {
+    const jwt = await getJwtFromCookieStore();
+    if (!jwt) redirect('/login');
+    return jwt.user;
+}
+
+
+/**
+ * イベントがグループに属していることを確認する。存在しない場合は404とする。
+ *
+ * @param groupId - グループID
+ * @param eventId - イベントID
+ */
+async function requireEventInGroup(groupId: string, eventId: string): Promise<void> {
+    const prisma = await getPrismaClient();
+    const event = await prisma.event.findUnique({ where: { id: eventId }, select: { groupId: true } });
+    if (!event || event.groupId !== groupId) notFound();
+}
+
+
+/**
+ * イベントへのアクセス権を確認する。権限がない場合はマイページへリダイレクトする。
+ *
+ * @param groupId - グループID
+ * @param eventId - イベントID
+ * @returns ログイン中のユーザー
+ */
+export async function requireEventAccess(groupId: string, eventId: string): Promise<{ id: string; email: string }> {
+    const user = await requireUser();
+    await requireEventInGroup(groupId, eventId);
+    if (!(await hasEventAccessPermission(user.id, eventId))) redirect('/mypage');
+    return user;
+}
+
+
+/**
+ * イベントの管理権限を確認する。権限がない場合はマイページへリダイレクトする。
+ *
+ * @param groupId - グループID
+ * @param eventId - イベントID
+ * @returns ログイン中のユーザー
+ */
+export async function requireEventManager(groupId: string, eventId: string): Promise<{ id: string; email: string }> {
+    const user = await requireUser();
+    await requireEventInGroup(groupId, eventId);
+    if (!(await hasEventManagementPermission(user.id, eventId))) redirect('/mypage');
+    return user;
+}

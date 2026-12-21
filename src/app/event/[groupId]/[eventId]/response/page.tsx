@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 
-import { honoClient } from '@/lib/hono';
+import { getResponseEventInfo } from './actions';
 
 const messages: Record<string, { title: string; detail: string }> = {
     attend: { title: '参加を受け付けました', detail: 'ご回答ありがとうございます。' },
@@ -34,19 +34,8 @@ export default function AttendanceResponsePage() {
         const fetchNames = async () => {
             if (!groupId || !eventId) return;
             try {
-                const res = await honoClient.api.events[':groupId'][':eventId'].respond.$get({
-                    param: { groupId, eventId },
-                });
-                if (res.ok) {
-                    const data = await res.json();
-                    setEventInfo({
-                        groupName: data.groupName ?? '',
-                        eventName: data.eventName ?? '',
-                        startsAt: data.startsAt,
-                        endsAt: data.endsAt,
-                        place: data.place,
-                    });
-                }
+                const data = await getResponseEventInfo(groupId, eventId);
+                if (data) setEventInfo(data);
             } finally {
                 setLoading(false);
             }

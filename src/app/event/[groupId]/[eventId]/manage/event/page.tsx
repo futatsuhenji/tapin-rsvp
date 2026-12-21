@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 
-import { honoClient } from '@/lib/hono';
+import { getEditableEvent, updateEvent } from './actions';
 
 type EventForm = {
     name: string;
@@ -62,35 +62,19 @@ export default function EventEditPage() {
             setFetchState('loading');
             setMessage(null);
             try {
-                const [eventResponse, invitationResponse] = await Promise.all([
-                    honoClient.api.events[':groupId'][':eventId'].$get({ param: { groupId, eventId } }),
-                    honoClient.api.events[':groupId'][':eventId'].manage.invitation.$get({ param: { groupId, eventId } }).catch(() => null),
-                ]);
-
-                if (!eventResponse.ok) {
-                    setFetchState('error');
-                    return;
-                }
-
-                const eventData = await eventResponse.json() as { event: { name: string; description: string | null; place: string | null; mapUrl: string | null; allowVisitorListSharing?: boolean; registrationEndsAt: string | null; startsAt: string | null; endsAt: string | null } };
+                const { event, invitationSent: sent } = await getEditableEvent(groupId, eventId);
 
                 setForm({
-                    name: eventData.event.name || '',
-                    description: eventData.event.description || '',
-                    place: eventData.event.place || '',
-                    mapUrl: eventData.event.mapUrl || '',
-                    allowVisitorListSharing: Boolean(eventData.event.allowVisitorListSharing),
-                    registrationEndsAt: isoToLocalInput(eventData.event.registrationEndsAt),
-                    startsAt: isoToLocalInput(eventData.event.startsAt),
-                    endsAt: isoToLocalInput(eventData.event.endsAt),
+                    name: event.name || '',
+                    description: event.description || '',
+                    place: event.place || '',
+                    mapUrl: event.mapUrl || '',
+                    allowVisitorListSharing: event.allowVisitorListSharing,
+                    registrationEndsAt: isoToLocalInput(event.registrationEndsAt),
+                    startsAt: isoToLocalInput(event.startsAt),
+                    endsAt: isoToLocalInput(event.endsAt),
                 });
-
-                if (invitationResponse?.ok) {
-                    const invitation = await invitationResponse.json() as { isSent?: boolean };
-                    setInvitationSent(Boolean(invitation.isSent));
-                } else {
-                    setInvitationSent(false);
-                }
+                setInvitationSent(sent);
 
                 setFetchState('idle');
             } catch (e) {
@@ -117,21 +101,18 @@ export default function EventEditPage() {
             const registrationEndsAt = localToIso(form.registrationEndsAt);
             const startsAt = localToIso(form.startsAt);
             const endsAt = localToIso(form.endsAt);
-            const response = await honoClient.api.events[':groupId'][':eventId'].$patch({
-                param: { groupId, eventId },
-                json: {
-                    name: form.name,
-                    description: form.description,
-                    place: form.place,
-                    mapUrl: form.mapUrl,
-                    allowVisitorListSharing: form.allowVisitorListSharing,
-                    registrationEndsAt: registrationEndsAt ?? undefined,
-                    startsAt: startsAt ?? undefined,
-                    endsAt: endsAt ?? undefined,
-                },
+            const result = await updateEvent(groupId, eventId, {
+                name: form.name,
+                description: form.description,
+                place: form.place,
+                mapUrl: form.mapUrl,
+                allowVisitorListSharing: form.allowVisitorListSharing,
+                registrationEndsAt: registrationEndsAt ?? undefined,
+                startsAt: startsAt ?? undefined,
+                endsAt: endsAt ?? undefined,
             });
 
-            if (!response.ok) {
+            if (!result.ok) {
                 setSaveState('error');
                 setMessage('保存に失敗しました');
                 return;
