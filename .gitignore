@@ -177,4 +177,3 @@ dist
 /.secrets/
 !/.secrets/*.sample
 /compose.override.yml
-/src/generated/

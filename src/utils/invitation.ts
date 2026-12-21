@@ -4,17 +4,25 @@
 
 import 'server-only';
 
-import type { PrismaClient } from '@/generated/prisma/client';
-import type { TransactionClient } from '@/lib/prisma';
+import { and, eq, isNull } from 'drizzle-orm';
+
+import { attendances } from '@/db/schema';
+
+import type { DatabaseOrTransaction } from '@/lib/database';
 
 
 /**
  * 招待メールが全参加者に送信済みか確認する。
  *
- * @param prisma - Prismaクライアントまたはトランザクションクライアント
+ * @param database - データベースクライアントまたはトランザクション
  * @param eventId - イベントID
  * @returns 未送信の参加者がいなければ true
  */
-export async function isInvitationSent(prisma: PrismaClient | TransactionClient, eventId: string): Promise<boolean> {
-    return !(await prisma.attendance.findFirst({ where: { eventId, attendance: null }, select: { userId: true } }));
+export async function isInvitationSent(database: DatabaseOrTransaction, eventId: string): Promise<boolean> {
+    const [unsent] = await database
+        .select({ userId: attendances.userId })
+        .from(attendances)
+        .where(and(eq(attendances.eventId, eventId), isNull(attendances.attendance)))
+        .limit(1);
+    return !unsent;
 }

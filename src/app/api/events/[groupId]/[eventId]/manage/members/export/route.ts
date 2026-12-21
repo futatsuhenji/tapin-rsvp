@@ -3,8 +3,11 @@
 
 import { notFound } from 'next/navigation';
 
-import { AttendanceType } from '@/generated/prisma/enums';
-import { getPrismaClient } from '@/lib/prisma';
+import { asc, eq } from 'drizzle-orm';
+
+import { AttendanceType } from '@/db/enums';
+import { attendances, events } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { requireEventManager } from '@/utils/action';
 import { buildContentDisposition, buildCsv } from '@/utils/csv';
 
@@ -37,23 +40,23 @@ export async function GET(
     const { groupId, eventId } = await params;
     await requireEventManager(groupId, eventId);
 
-    const prisma = await getPrismaClient();
-    const event = await prisma.event.findUnique({
-        where: { id: eventId },
-        select: {
-            name: true,
+    const database = await getDatabase();
+    const event = await database.query.events.findFirst({
+        where: eq(events.id, eventId),
+        columns: { name: true },
+        with: {
             attendances: {
-                select: {
+                columns: {
                     attendance: true,
                     comment: true,
                     isMailOpened: true,
                     updatedAt: true,
-                    user: { select: { id: true, name: true, email: true } },
                 },
-                orderBy: { createdAt: 'asc' },
+                with: { user: { columns: { id: true, name: true, email: true } } },
+                orderBy: [asc(attendances.createdAt)],
             },
-            receptions: { select: { visitorId: true, isRecepted: true } },
-            feeReceipts: { select: { visitorId: true, amount: true, receipted: true } },
+            receptions: { columns: { visitorId: true, isRecepted: true } },
+            feeReceipts: { columns: { visitorId: true, amount: true, receipted: true } },
         },
     });
     if (!event) notFound();

@@ -3,8 +3,11 @@
 
 import 'server-only';
 
+import { and, eq, inArray, isNotNull } from 'drizzle-orm';
+
+import { attendances } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { MAIL_MAX_CONNECTIONS } from '@/lib/nodemailer';
-import { getPrismaClient } from '@/lib/prisma';
 
 import type { MailSender } from '@/utils/eventMail';
 
@@ -106,18 +109,24 @@ export async function sendMails<K>(
  * @returns 不達となった参加者の数
  */
 export async function recordDeliveryResults(eventId: string, result: SendMailsResult<string>): Promise<number> {
-    const prisma = await getPrismaClient();
+    const database = await getDatabase();
     const permanentFailures = result.failed.filter(({ error }) => isPermanentDeliveryFailure(error));
     const failedAt = new Date();
-    await prisma.$transaction([
-        prisma.attendance.updateMany({
-            where: { eventId, userId: { in: result.sent }, deliveryFailedAt: { not: null } },
-            data: { deliveryFailedAt: null, deliveryError: null },
-        }),
-        ...permanentFailures.map(({ key, error }) => prisma.attendance.updateMany({
-            where: { eventId, userId: key },
-            data: { deliveryFailedAt: failedAt, deliveryError: describeDeliveryError(error) },
-        })),
-    ]);
+    await database.transaction(async (tx) => {
+        if (result.sent.length > 0) {
+            await tx.update(attendances)
+                .set({ deliveryFailedAt: null, deliveryError: null })
+                .where(and(
+                    eq(attendances.eventId, eventId),
+                    inArray(attendances.userId, result.sent),
+                    isNotNull(attendances.deliveryFailedAt),
+                ));
+        }
+        for (const { key, error } of permanentFailures) {
+            await tx.update(attendances)
+                .set({ deliveryFailedAt: failedAt, deliveryError: describeDeliveryError(error) })
+                .where(and(eq(attendances.eventId, eventId), eq(attendances.userId, key)));
+        }
+    });
     return permanentFailures.length;
 }

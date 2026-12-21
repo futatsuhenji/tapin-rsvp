@@ -4,7 +4,10 @@
 
 'use server';
 
-import { getPrismaClient } from '@/lib/prisma';
+import { eq } from 'drizzle-orm';
+
+import { eventGroups, events } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 
 
 /**
@@ -21,17 +24,18 @@ export async function getResponseEventInfo(groupId: string, eventId: string): Pr
     endsAt: string | null;
     place: string | null;
 } | null> {
-    const prisma = await getPrismaClient();
-    const event = await prisma.event.findUnique({
-        where: { id: eventId },
-        select: {
-            name: true,
-            startsAt: true,
-            endsAt: true,
-            place: true,
-            group: { select: { name: true, id: true } },
-        },
-    });
+    const database = await getDatabase();
+    const [event] = await database
+        .select({
+            name: events.name,
+            startsAt: events.startsAt,
+            endsAt: events.endsAt,
+            place: events.place,
+            group: { name: eventGroups.name, id: eventGroups.id },
+        })
+        .from(events)
+        .innerJoin(eventGroups, eq(eventGroups.id, events.groupId))
+        .where(eq(events.id, eventId));
 
     if (!event || event.group.id !== groupId) return null;
 

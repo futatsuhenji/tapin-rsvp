@@ -3,9 +3,11 @@
 
 'use server';
 
+import { and, eq, isNotNull } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { getPrismaClient } from '@/lib/prisma';
+import { attendances, events } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { isInvitationSent } from '@/utils/invitation';
 
@@ -58,10 +60,10 @@ export async function getEditableEvent(
     eventId: string,
 ): Promise<{ event: EditableEvent; invitationSent: boolean }> {
     await requireEventManager(groupId, eventId);
-    const prisma = await getPrismaClient();
-    const event = await prisma.event.findUniqueOrThrow({
-        where: { id: eventId },
-        select: {
+    const database = await getDatabase();
+    const event = await database.query.events.findFirst({
+        where: eq(events.id, eventId),
+        columns: {
             name: true,
             description: true,
             place: true,
@@ -70,9 +72,10 @@ export async function getEditableEvent(
             registrationEndsAt: true,
             startsAt: true,
             endsAt: true,
-            eventMail: { select: { eventId: true } },
         },
+        with: { eventMail: { columns: { eventId: true } } },
     });
+    if (!event) throw new Error('Event not found');
 
     return {
         event: {
@@ -85,7 +88,7 @@ export async function getEditableEvent(
             startsAt: event.startsAt?.toISOString() ?? null,
             endsAt: event.endsAt?.toISOString() ?? null,
         },
-        invitationSent: Boolean(event.eventMail) && await isInvitationSent(prisma, eventId),
+        invitationSent: Boolean(event.eventMail) && await isInvitationSent(database, eventId),
     };
 }
 
@@ -103,28 +106,28 @@ export async function updateEvent(groupId: string, eventId: string, update: Even
     if (!parsed.success) return failure('入力内容が正しくありません');
 
     const { registrationEndsAt, startsAt, endsAt, ...rest } = parsed.data;
-    const prisma = await getPrismaClient();
+    const database = await getDatabase();
     // 参加者一覧の共有の有無は招待メールに明記するため、招待メールの送信後は変更できない
     if (parsed.data.allowVisitorListSharing !== undefined) {
-        const current = await prisma.event.findUniqueOrThrow({
-            where: { id: eventId },
-            select: { allowVisitorListSharing: true },
-        });
+        const [current] = await database
+            .select({ allowVisitorListSharing: events.allowVisitorListSharing })
+            .from(events)
+            .where(eq(events.id, eventId));
+        if (!current) throw new Error('Event not found');
         if (
             parsed.data.allowVisitorListSharing !== current.allowVisitorListSharing
-            && (await prisma.attendance.count({ where: { eventId, attendance: { not: null } } })) > 0
+            && (await database.$count(attendances, and(eq(attendances.eventId, eventId), isNotNull(attendances.attendance)))) > 0
         ) {
             return failure('招待メールの送信後は参加者一覧の共有設定を変更できません');
         }
     }
-    await prisma.event.update({
-        where: { id: eventId },
-        data: {
+    await database.update(events)
+        .set({
             ...rest,
             registrationEndsAt: registrationEndsAt ? new Date(registrationEndsAt) : undefined,
             startsAt: startsAt ? new Date(startsAt) : undefined,
             endsAt: endsAt ? new Date(endsAt) : undefined,
-        },
-    });
+        })
+        .where(eq(events.id, eventId));
     return success();
 }

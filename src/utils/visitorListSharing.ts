@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { AttendanceType } from '@/generated/prisma/enums';
+import { AttendanceType } from '@/db/enums';
 
 
 /** 参加者一覧の共有を有効にしたイベントの招待メールに記載する文言 */

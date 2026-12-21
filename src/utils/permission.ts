@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { getPrismaClient } from '@/lib/prisma';
+import { and, eq } from 'drizzle-orm';
+
+import { attendances, eventAdministrators, eventGroupAdministrators, eventGroups, events } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 
 
 /**
@@ -12,26 +15,13 @@ import { getPrismaClient } from '@/lib/prisma';
  * @returns アクセス権を持っていれば true、そうでなければ false
  */
 export async function hasEventAccessPermission(userId: string, eventId: string): Promise<boolean> {
-    const prisma = await getPrismaClient();
-    const event = await prisma.event.findUnique({
-        where: { id: eventId },
-        select: { ownerId: true, groupId: true },
-    });
+    if (await hasEventManagementPermission(userId, eventId)) return true;
 
-    if (event?.ownerId === userId) return true;
-
-    if (event?.groupId && (await hasEventGroupManagementPermission(userId, event.groupId))) return true;
-
-    const admin = await prisma.eventAdministrator.findUnique({
-        where: { eventId_userId: { eventId, userId } },
-        select: { userId: true },
-    });
-    if (admin) return true;
-
-    const attendance = await prisma.attendance.findUnique({
-        where: { eventId_userId: { eventId, userId } },
-        select: { userId: true },
-    });
+    const database = await getDatabase();
+    const [attendance] = await database
+        .select({ userId: attendances.userId })
+        .from(attendances)
+        .where(and(eq(attendances.eventId, eventId), eq(attendances.userId, userId)));
     return !!attendance;
 }
 
@@ -44,21 +34,21 @@ export async function hasEventAccessPermission(userId: string, eventId: string):
  * @returns 権限を持っていれば true、そうでなければ false
  */
 export async function hasEventManagementPermission(userId: string, eventId: string): Promise<boolean> {
-    const prisma = await getPrismaClient();
-    const event = await prisma.event.findUnique({
-        where: { id: eventId },
-        select: { ownerId: true, groupId: true },
-    });
+    const database = await getDatabase();
+    const [event] = await database
+        .select({ ownerId: events.ownerId, groupId: events.groupId })
+        .from(events)
+        .where(eq(events.id, eventId));
     if (event?.ownerId === userId) {
         return true;
     }
     if (event?.groupId && (await hasEventGroupManagementPermission(userId, event.groupId))) {
         return true;
     }
-    const admin = await prisma.eventAdministrator.findUnique({
-        where: { eventId_userId: { eventId, userId } },
-        select: { userId: true },
-    });
+    const [admin] = await database
+        .select({ userId: eventAdministrators.userId })
+        .from(eventAdministrators)
+        .where(and(eq(eventAdministrators.eventId, eventId), eq(eventAdministrators.userId, userId)));
     return !!admin;
 }
 
@@ -70,17 +60,17 @@ export async function hasEventManagementPermission(userId: string, eventId: stri
  * @returns 権限を持っていれば true、そうでなければ false
  */
 export async function hasEventGroupManagementPermission(userId: string, groupId: string): Promise<boolean> {
-    const prisma = await getPrismaClient();
-    const group = await prisma.eventGroup.findUnique({
-        where: { id: groupId },
-        select: { ownerId: true },
-    });
+    const database = await getDatabase();
+    const [group] = await database
+        .select({ ownerId: eventGroups.ownerId })
+        .from(eventGroups)
+        .where(eq(eventGroups.id, groupId));
     if (group?.ownerId === userId) {
         return true;
     }
-    const admin = await prisma.eventGroupAdministrator.findUnique({
-        where: { groupId_userId: { groupId, userId } },
-        select: { userId: true },
-    });
+    const [admin] = await database
+        .select({ userId: eventGroupAdministrators.userId })
+        .from(eventGroupAdministrators)
+        .where(and(eq(eventGroupAdministrators.groupId, groupId), eq(eventGroupAdministrators.userId, userId)));
     return !!admin;
 }

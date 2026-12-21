@@ -4,13 +4,14 @@
 
 'use server';
 
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { Prisma } from '@/generated/prisma/client';
-import { PrismaClientKnownRequestError, getPrismaClient } from '@/lib/prisma';
+import { AttendanceType } from '@/db/enums';
+import { attendances, eventMails, eventSmtpSettings, events, users } from '@/db/schema';
+import { PgErrorCode, getDatabase, isPgError } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { buildAttendanceLink } from '@/utils/attendance';
-import { AttendanceType } from '@/generated/prisma/enums';
 import { DefaultMailHtml } from '@/utils/defaultMailHtml';
 import { getEventMailSender, textToHtml } from '@/utils/eventMail';
 import { isInvitationSent } from '@/utils/invitation';
@@ -89,8 +90,8 @@ function appendTrackingPicture(html: string, logoUrl: string): string {
 }
 
 
-function toCustomJson(customJson: JSONContent, customHtml?: string): Prisma.InputJsonValue {
-    return { json: customJson, html: customHtml ?? null } as Prisma.InputJsonValue;
+function toCustomJson(customJson: JSONContent, customHtml?: string): CustomMail {
+    return { json: customJson, html: customHtml ?? null };
 }
 
 
@@ -103,11 +104,11 @@ function toCustomJson(customJson: JSONContent, customHtml?: string): Prisma.Inpu
  */
 export async function getInvitation(groupId: string, eventId: string): Promise<Invitation | null> {
     await requireEventManager(groupId, eventId);
-    const prisma = await getPrismaClient();
-    const mail = await prisma.eventMail.findUnique({
-        where: { eventId },
-        select: { title: true, content: true, custom: true },
-    });
+    const database = await getDatabase();
+    const [mail] = await database
+        .select({ title: eventMails.title, content: eventMails.content, custom: eventMails.custom })
+        .from(eventMails)
+        .where(eq(eventMails.eventId, eventId));
     if (!mail) return null;
 
     const custom = mail.custom as CustomMail | null;
@@ -116,7 +117,7 @@ export async function getInvitation(groupId: string, eventId: string): Promise<I
         content: mail.content ?? '',
         customJson: custom?.json ?? null,
         customHtml: typeof custom?.html === 'string' ? custom.html : '',
-        isSent: await isInvitationSent(prisma, eventId),
+        isSent: await isInvitationSent(database, eventId),
     };
 }
 
@@ -130,11 +131,12 @@ export async function getInvitation(groupId: string, eventId: string): Promise<I
  */
 export async function getVisitorListSharing(groupId: string, eventId: string): Promise<boolean> {
     await requireEventManager(groupId, eventId);
-    const prisma = await getPrismaClient();
-    const event = await prisma.event.findUniqueOrThrow({
-        where: { id: eventId },
-        select: { allowVisitorListSharing: true },
-    });
+    const database = await getDatabase();
+    const [event] = await database
+        .select({ allowVisitorListSharing: events.allowVisitorListSharing })
+        .from(events)
+        .where(eq(events.id, eventId));
+    if (!event) throw new Error('Event not found');
     return event.allowVisitorListSharing;
 }
 
@@ -148,18 +150,16 @@ export async function getVisitorListSharing(groupId: string, eventId: string): P
  */
 export async function createInvitation(groupId: string, eventId: string, input: InvitationInput): Promise<ActionResult> {
     await requireEventManager(groupId, eventId);
-    const prisma = await getPrismaClient();
+    const database = await getDatabase();
     try {
-        await prisma.eventMail.create({
-            data: {
-                eventId,
-                title: input.title ?? '',
-                content: input.content ?? '',
-                custom: input.customJson ? toCustomJson(input.customJson, input.customHtml) : undefined,
-            },
+        await database.insert(eventMails).values({
+            eventId,
+            title: input.title ?? '',
+            content: input.content ?? '',
+            custom: input.customJson ? toCustomJson(input.customJson, input.customHtml) : undefined,
         });
     } catch (e) {
-        if (e instanceof PrismaClientKnownRequestError && e.code === 'P2002') {
+        if (isPgError(e, PgErrorCode.UNIQUE_VIOLATION)) {
             return failure('招待メールはすでに作成されています');
         }
         throw e;
@@ -177,20 +177,22 @@ export async function createInvitation(groupId: string, eventId: string, input: 
  */
 export async function updateInvitation(groupId: string, eventId: string, input: InvitationInput): Promise<ActionResult> {
     await requireEventManager(groupId, eventId);
-    const prisma = await getPrismaClient();
-    return await prisma.$transaction(async (tx) => {
+    const database = await getDatabase();
+    return await database.transaction(async (tx) => {
         if (await isInvitationSent(tx, eventId)) return failure('送信済みの招待メールは編集できません');
-        if (!(await tx.eventMail.findUnique({ where: { eventId }, select: { eventId: true } }))) {
-            return failure('招待メールが見つかりません');
-        }
+        const [existing] = await tx
+            .select({ eventId: eventMails.eventId })
+            .from(eventMails)
+            .where(eq(eventMails.eventId, eventId));
+        if (!existing) return failure('招待メールが見つかりません');
 
-        const data: Prisma.EventMailUpdateInput = {};
+        const data: Partial<typeof eventMails.$inferInsert> = {};
         if (input.title) data.title = input.title;
         if (input.content) data.content = input.content;
         if (input.customJson !== undefined) {
-            data.custom = input.customJson === null ? Prisma.JsonNull : toCustomJson(input.customJson, input.customHtml);
+            data.custom = input.customJson === null ? null : toCustomJson(input.customJson, input.customHtml);
         }
-        await tx.eventMail.update({ where: { eventId }, data });
+        await tx.update(eventMails).set(data).where(eq(eventMails.eventId, eventId));
         return success();
     });
 }
@@ -212,26 +214,30 @@ export async function sendInvitation(
     targetId?: string,
 ): Promise<ActionResult<SendSummary>> {
     await requireEventManager(groupId, eventId);
-    const prisma = await getPrismaClient();
+    const database = await getDatabase();
 
-    const mail = await prisma.eventMail.findUnique({ where: { eventId } });
+    const [mail] = await database.select().from(eventMails).where(eq(eventMails.eventId, eventId));
     if (!mail) return failure('招待メールが作成されていません');
 
-    const attendees = await prisma.attendance.findMany({
-        where: { eventId, ...(targetId ? { userId: targetId } : {}) },
-        select: {
-            userId: true,
-            attendance: true,
-            secret: true,
-            user: { select: { email: true } },
-        },
-    });
+    const attendees = await database
+        .select({
+            userId: attendances.userId,
+            attendance: attendances.attendance,
+            secret: attendances.secret,
+            user: { email: users.email },
+        })
+        .from(attendances)
+        .innerJoin(users, eq(users.id, attendances.userId))
+        .where(and(eq(attendances.eventId, eventId), targetId ? eq(attendances.userId, targetId) : undefined));
     if (targetId && attendees.length === 0) return failure('参加者が見つかりません');
 
     const origin = process.env.NEXT_PUBLIC_APP_URL!;
     const customHtml = (mail.custom as CustomMail | null)?.html ?? null;
     // 参加者一覧を共有するイベントでは、その旨を招待メールに明記する
-    const sharing = await prisma.event.findUnique({ where: { id: eventId }, select: { allowVisitorListSharing: true } });
+    const [sharing] = await database
+        .select({ allowVisitorListSharing: events.allowVisitorListSharing })
+        .from(events)
+        .where(eq(events.id, eventId));
     const sharingNotice = getVisitorListSharingNotice(Boolean(sharing?.allowVisitorListSharing));
 
     const jobs = attendees.map((attendee) => {
@@ -264,15 +270,18 @@ export async function sendInvitation(
         return { key: attendee.userId, message };
     });
 
-    const sender = await getEventMailSender(prisma, eventId);
+    const sender = await getEventMailSender(database, eventId);
     const result = await sendMails(sender, jobs).finally(() => sender.close());
 
     // 送信に成功した宛先のみを送信済み（未回答）にする
     if (result.sent.length > 0) {
-        await prisma.attendance.updateMany({
-            where: { eventId, userId: { in: result.sent }, attendance: null },
-            data: { attendance: AttendanceType.UNANSWERED },
-        });
+        await database.update(attendances)
+            .set({ attendance: AttendanceType.UNANSWERED })
+            .where(and(
+                eq(attendances.eventId, eventId),
+                inArray(attendances.userId, result.sent),
+                isNull(attendances.attendance),
+            ));
     }
 
     const undeliverable = await recordDeliveryResults(eventId, result);
@@ -297,19 +306,19 @@ export async function sendInvitation(
  */
 export async function getSmtpSetting(groupId: string, eventId: string): Promise<SmtpSetting> {
     await requireEventManager(groupId, eventId);
-    const prisma = await getPrismaClient();
-    const setting = await prisma.eventSmtpSetting.findUnique({
-        where: { eventId },
-        select: {
-            host: true,
-            port: true,
-            secure: true,
-            user: true,
-            password: true,
-            fromName: true,
-            fromEmail: true,
-        },
-    });
+    const database = await getDatabase();
+    const [setting] = await database
+        .select({
+            host: eventSmtpSettings.host,
+            port: eventSmtpSettings.port,
+            secure: eventSmtpSettings.secure,
+            user: eventSmtpSettings.user,
+            password: eventSmtpSettings.password,
+            fromName: eventSmtpSettings.fromName,
+            fromEmail: eventSmtpSettings.fromEmail,
+        })
+        .from(eventSmtpSettings)
+        .where(eq(eventSmtpSettings.eventId, eventId));
     if (!setting) return { enabled: false, hasPassword: false };
 
     const { password, ...rest } = setting;
@@ -330,14 +339,14 @@ export async function saveSmtpSetting(groupId: string, eventId: string, input: S
     if (!parsed.success) return failure('送信元設定の入力内容が正しくありません');
     const payload = parsed.data;
 
-    const prisma = await getPrismaClient();
-    return await prisma.$transaction(async (tx) => {
+    const database = await getDatabase();
+    return await database.transaction(async (tx) => {
         if (!payload.enabled) {
-            await tx.eventSmtpSetting.deleteMany({ where: { eventId } });
+            await tx.delete(eventSmtpSettings).where(eq(eventSmtpSettings.eventId, eventId));
             return success();
         }
 
-        const existing = await tx.eventSmtpSetting.findUnique({ where: { eventId } });
+        const [existing] = await tx.select().from(eventSmtpSettings).where(eq(eventSmtpSettings.eventId, eventId));
 
         const host = payload.host || existing?.host;
         const port = payload.port ?? existing?.port;
@@ -351,11 +360,12 @@ export async function saveSmtpSetting(groupId: string, eventId: string, input: S
             return failure('ホスト、ポート、ユーザー名、パスワードは必須です');
         }
 
-        await tx.eventSmtpSetting.upsert({
-            where: { eventId },
-            create: { eventId, host, port, secure, user, password, fromName, fromEmail },
-            update: { host, port, secure, user, password, fromName, fromEmail },
-        }); // TODO: パスワードの暗号化
+        await tx.insert(eventSmtpSettings)
+            .values({ eventId, host, port, secure, user, password, fromName, fromEmail })
+            .onConflictDoUpdate({
+                target: eventSmtpSettings.eventId,
+                set: { host, port, secure, user, password, fromName, fromEmail },
+            }); // TODO: パスワードの暗号化
 
         return success();
     });

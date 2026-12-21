@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { and, eq } from 'drizzle-orm';
 import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
 
 import EventParticipantPage from './client';
 import type { AttendancePayload, AttendanceStatus, EventPayload, ManageInfo } from './client';
-import { AttendanceType } from '@/generated/prisma/enums';
-import { getPrismaClient } from '@/lib/prisma';
+import { AttendanceType } from '@/db/enums';
+import { attendances, eventAdministrators, events, users } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { buildEventPageLink } from '@/utils/attendance';
 import { recordAttendanceHistory } from '@/utils/attendanceHistory';
 import { getAttendanceTokenFromCookieStore, getJwtFromCookieStore } from '@/utils/auth';
@@ -45,28 +47,31 @@ async function saveAttendance(
     }).safeParse({ status, comment });
     if (!parsed.success) return null;
 
-    const prisma = await getPrismaClient();
-    const where = { eventId_userId: { eventId, userId: requester.userId } };
-    const current = await prisma.attendance.findUnique({
-        where,
-        select: { event: { select: { groupId: true, name: true, registrationEndsAt: true } } },
-    });
+    const database = await getDatabase();
+    const where = and(eq(attendances.eventId, eventId), eq(attendances.userId, requester.userId));
+    const [current] = await database
+        .select({
+            event: { groupId: events.groupId, name: events.name, registrationEndsAt: events.registrationEndsAt },
+            user: { email: users.email, name: users.name },
+        })
+        .from(attendances)
+        .innerJoin(events, eq(events.id, attendances.eventId))
+        .innerJoin(users, eq(users.id, attendances.userId))
+        .where(where);
     if (!current || current.event.groupId !== groupId) return null;
     // 回答期限後は回答を受け付けない
     if (current.event.registrationEndsAt && current.event.registrationEndsAt < new Date()) return null;
 
-    const updated = await prisma.$transaction(async (tx) => {
-        const result = await tx.attendance.update({
-            where,
-            data: { attendance: parsed.data.status, comment: parsed.data.comment },
-            select: {
-                attendance: true,
-                comment: true,
-                updatedAt: true,
-                secret: true,
-                user: { select: { email: true, name: true } },
-            },
-        });
+    const updated = await database.transaction(async (tx) => {
+        const [result] = await tx.update(attendances)
+            .set({ attendance: parsed.data.status, comment: parsed.data.comment })
+            .where(where)
+            .returning({
+                attendance: attendances.attendance,
+                comment: attendances.comment,
+                updatedAt: attendances.updatedAt,
+                secret: attendances.secret,
+            });
         await recordAttendanceHistory(tx, {
             eventId,
             userId: requester.userId,
@@ -82,8 +87,8 @@ async function saveAttendance(
     if (requester.scoped) {
         try {
             await sendAttendanceConfirmationMail({
-                to: updated.user.email,
-                userName: updated.user.name,
+                to: current.user.email,
+                userName: current.user.name,
                 eventName: current.event.name,
                 attendance: updated.attendance ?? AttendanceType.UNANSWERED,
                 groupId,
@@ -122,13 +127,12 @@ export default async function EventParticipantRoute({
             token: legacyToken,
         }));
     }
-    const prisma = await getPrismaClient();
-    const event = await prisma.event.findUnique({
-        where: { id: eventId },
-        select: {
+    const database = await getDatabase();
+    const event = await database.query.events.findFirst({
+        where: eq(events.id, eventId),
+        columns: {
             id: true,
             groupId: true,
-            group: { select: { name: true } },
             ownerId: true,
             name: true,
             description: true,
@@ -139,6 +143,7 @@ export default async function EventParticipantRoute({
             startsAt: true,
             endsAt: true,
         },
+        with: { group: { columns: { name: true } } },
     });
     if (!event || event.groupId !== groupId) notFound();
 
@@ -146,10 +151,14 @@ export default async function EventParticipantRoute({
     let initialAttendance: AttendancePayload | null = null;
     let isManager = false;
     if (requester) {
-        const attendance = await prisma.attendance.findUnique({
-            where: { eventId_userId: { eventId, userId: requester.userId } },
-            select: { attendance: true, comment: true, updatedAt: true },
-        });
+        const [attendance] = await database
+            .select({
+                attendance: attendances.attendance,
+                comment: attendances.comment,
+                updatedAt: attendances.updatedAt,
+            })
+            .from(attendances)
+            .where(and(eq(attendances.eventId, eventId), eq(attendances.userId, requester.userId)));
         if (attendance) {
             initialAttendance = {
                 status: attendance.attendance ?? AttendanceType.UNANSWERED,
@@ -161,10 +170,10 @@ export default async function EventParticipantRoute({
         if (!requester.scoped && event.ownerId === requester.userId) {
             isManager = true;
         } else if (!requester.scoped) {
-            const administrator = await prisma.eventAdministrator.findUnique({
-                where: { eventId_userId: { eventId, userId: requester.userId } },
-                select: { userId: true },
-            });
+            const [administrator] = await database
+                .select({ userId: eventAdministrators.userId })
+                .from(eventAdministrators)
+                .where(and(eq(eventAdministrators.eventId, eventId), eq(eventAdministrators.userId, requester.userId)));
             isManager = Boolean(administrator);
         }
     }

@@ -3,10 +3,12 @@
 
 'use server';
 
+import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { AttendanceType } from '@/generated/prisma/enums';
-import { getPrismaClient } from '@/lib/prisma';
+import { AttendanceType } from '@/db/enums';
+import { attendances, events, users } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { buildAttendanceLink } from '@/utils/attendance';
 import { DefaultMailHtml } from '@/utils/defaultMailHtml';
@@ -86,15 +88,16 @@ function buildReminderText(content: ReminderContent): string {
  * @returns リマインドの対象
  */
 async function findReminderTargets(eventId: string) {
-    const prisma = await getPrismaClient();
-    return prisma.attendance.findMany({
-        where: { eventId, attendance: AttendanceType.UNANSWERED },
-        select: {
-            secret: true,
-            user: { select: { email: true, name: true } },
-        },
-        orderBy: { createdAt: 'asc' },
-    });
+    const database = await getDatabase();
+    return database
+        .select({
+            secret: attendances.secret,
+            user: { email: users.email, name: users.name },
+        })
+        .from(attendances)
+        .innerJoin(users, eq(users.id, attendances.userId))
+        .where(and(eq(attendances.eventId, eventId), eq(attendances.attendance, AttendanceType.UNANSWERED)))
+        .orderBy(asc(attendances.createdAt));
 }
 
 
@@ -120,11 +123,13 @@ function getUnavailableReason(event: { registrationEndsAt: Date | null; eventMai
  */
 export async function getReminderStatus(groupId: string, eventId: string): Promise<ReminderStatus> {
     await requireEventManager(groupId, eventId);
-    const prisma = await getPrismaClient();
-    const event = await prisma.event.findUniqueOrThrow({
-        where: { id: eventId },
-        select: { registrationEndsAt: true, eventMail: { select: { title: true } } },
+    const database = await getDatabase();
+    const event = await database.query.events.findFirst({
+        where: eq(events.id, eventId),
+        columns: { registrationEndsAt: true },
+        with: { eventMail: { columns: { title: true } } },
     });
+    if (!event) throw new Error('Event not found');
     const targets = await findReminderTargets(eventId);
     return {
         targets: targets.length,
@@ -151,18 +156,19 @@ export async function sendReminder(
     const parsed = z.string().trim().max(2000).optional().safeParse(message);
     if (!parsed.success) return failure('メッセージは2000文字以内で入力してください');
 
-    const prisma = await getPrismaClient();
-    const event = await prisma.event.findUniqueOrThrow({
-        where: { id: eventId },
-        select: {
+    const database = await getDatabase();
+    const event = await database.query.events.findFirst({
+        where: eq(events.id, eventId),
+        columns: {
             name: true,
             place: true,
             startsAt: true,
             endsAt: true,
             registrationEndsAt: true,
-            eventMail: { select: { title: true } },
         },
+        with: { eventMail: { columns: { title: true } } },
     });
+    if (!event) throw new Error('Event not found');
 
     const unavailableReason = getUnavailableReason(event);
     if (unavailableReason || !event.eventMail) return failure(unavailableReason ?? '招待メールが作成されていません');
@@ -174,7 +180,7 @@ export async function sendReminder(
     const schedule = [formatDateTime(event.startsAt), formatDateTime(event.endsAt)].filter(Boolean).join(' 〜 ');
     const deadline = formatDateTime(event.registrationEndsAt);
     const subject = `【リマインド】${event.eventMail.title}`;
-    const sender = await getEventMailSender(prisma, eventId);
+    const sender = await getEventMailSender(database, eventId);
 
     let sent = 0;
     let failed = 0;
