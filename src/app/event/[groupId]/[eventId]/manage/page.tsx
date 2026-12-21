@@ -7,84 +7,19 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 
+import {
+    addMember,
+    applyStandardFee,
+    getFeeData,
+    getManageData,
+    importMembers,
+    removeMember,
+} from './actions';
+import type { AttendanceStatus, FeeData, ImportSummary, ManageData } from './actions';
 import { sendInvitation } from './invitation/actions';
-import { honoClient } from '@/lib/hono';
-
-type AttendanceStatus = 'PRESENCE' | 'PRESENCE_PARTIALLY' | 'ABSENCE' | 'UNANSWERED';
-
-type EventSummary = {
-    name: string;
-    description?: string | null;
-    place?: string | null;
-    mapUrl?: string | null;
-    startsAt?: string | null;
-    endsAt?: string | null;
-    registrationEndsAt?: string | null;
-};
-
-type AttendanceSummary = {
-    total: number;
-    presence: number;
-    partial: number;
-    absence: number;
-    unanswered: number;
-};
-
-type FeeSummary = {
-    totalDue: number;
-    totalPaid: number;
-    remaining: number;
-};
-
-type FeeData = {
-    standardAmount: number | null;
-    summary: FeeSummary;
-};
-
-type MailOpenSummary = {
-    opened: number;
-    total: number;
-    rate: number;
-};
-
-type Attendee = {
-    id: string;
-    name: string;
-    email: string;
-    status: AttendanceStatus;
-    comment?: string;
-    updatedAt: string;
-};
-
-type ManageData = {
-    event: EventSummary;
-    invitation: {
-        hasMail: boolean;
-        sentAt?: string | null;
-        mailSent: boolean;
-    };
-    mailOpen: MailOpenSummary;
-    attendance: AttendanceSummary;
-    attendees: Attendee[];
-};
 
 type FetchState = 'idle' | 'loading' | 'error';
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
-
-type ImportSummary = {
-    dataRows: number;
-    validRows: number;
-    processed: number;
-    createdUsers: number;
-    createdAttendances: number;
-    mailed: number;
-    skipped: {
-        empty: number;
-        invalidEmail: number;
-        duplicate: number;
-    };
-    mailSent: boolean;
-};
 
 function formatDateTime(value?: string | null): string {
     if (!value) return '-';
@@ -156,17 +91,7 @@ export default function EventManagePage() {
     const reload = async (silent = false) => {
         if (!silent) setFetchState('loading');
         try {
-            const response = await honoClient.api.events[':groupId'][':eventId'].manage.$get({
-                param: { groupId, eventId },
-            });
-
-            if (!response.ok) {
-                setFetchState('error');
-                return;
-            }
-
-            const body = (await response.json()) as ManageData;
-            setData(body);
+            setData(await getManageData(groupId, eventId));
             setFetchState('idle');
             void loadFees();
         } catch (e) {
@@ -179,16 +104,7 @@ export default function EventManagePage() {
         if (!groupId || !eventId) return;
         setFeeError('');
         try {
-            const response = await honoClient.api.events[':groupId'][':eventId'].manage.fees.$get({
-                param: { groupId, eventId },
-            });
-
-            if (!response.ok) {
-                setFeeError('会費情報の取得に失敗しました');
-                return;
-            }
-
-            const body = await response.json() as FeeData;
+            const body = await getFeeData(groupId, eventId);
             setFeeData(body);
             setFeeInput(body.standardAmount !== null ? body.standardAmount.toString() : '');
         } catch (e) {
@@ -202,24 +118,15 @@ export default function EventManagePage() {
         setAddState('saving');
         setAddError('');
         try {
-            const response = await honoClient.api.events[':groupId'][':eventId'].manage.members.$post({
-                param: { groupId, eventId },
-                json: {
-                    email: addEmail.trim(),
-                    name: addName.trim() || undefined,
-                },
-            });
+            const result = await addMember(groupId, eventId, addEmail.trim(), addName.trim() || undefined);
 
-            if (!response.ok) {
-                const body = await response.json().catch(() => null) as { message?: string } | null;
-                setAddError(body?.message ?? '追加に失敗しました');
+            if (!result.ok) {
+                setAddError(result.message);
                 setAddState('error');
                 return;
-            } else {
-                if (data?.invitation.mailSent) {
-                    const responseData = await response.json() as { attendee: { id: string } };
-                    await sendInvitation(groupId, eventId, responseData.attendee.id);
-                }
+            }
+            if (data?.invitation.mailSent) {
+                await sendInvitation(groupId, eventId, result.data);
             }
 
             setAddState('saved');
@@ -247,21 +154,15 @@ export default function EventManagePage() {
             form.set('nameColumn', importNameColumn.trim());
             form.set('emailColumn', importEmailColumn.trim());
 
-            const response = await fetch(`/api/events/${groupId}/${eventId}/manage/members/import`, {
-                method: 'POST',
-                body: form,
-            });
+            const result = await importMembers(groupId, eventId, form);
 
-            if (!response.ok) {
-                const body = await response.json().catch(() => null) as { message?: string } | null;
-                setImportError(body?.message ?? 'インポートに失敗しました');
+            if (!result.ok) {
+                setImportError(result.message);
                 setImportState('error');
                 return;
             }
 
-            const body = await response.json() as { summary?: ImportSummary };
-            if (body.summary) setImportResult(body.summary);
-
+            setImportResult(result.data);
             setImportState('saved');
             setImportFile(null);
             await reload(true);
@@ -289,20 +190,16 @@ export default function EventManagePage() {
         setFeeState('saving');
         setFeeError('');
         try {
-            const response = await honoClient.api.events[':groupId'][':eventId'].manage.fees.$post({
-                param: { groupId, eventId },
-                json: { amount: parsed },
-            });
+            const result = await applyStandardFee(groupId, eventId, parsed);
 
-            if (!response.ok) {
+            if (!result.ok) {
                 setFeeState('error');
-                setFeeError('会費設定の保存に失敗しました');
+                setFeeError(result.message);
                 return;
             }
 
-            const body = await response.json() as FeeData;
-            setFeeData(body);
-            setFeeInput(body.standardAmount !== null ? body.standardAmount.toString() : '');
+            setFeeData(result.data);
+            setFeeInput(result.data.standardAmount !== null ? result.data.standardAmount.toString() : '');
             setFeeState('saved');
         } catch (e) {
             console.error(e);
@@ -656,14 +553,9 @@ export default function EventManagePage() {
                                                 if (!groupId || !eventId) return;
                                                 const confirmed = globalThis.confirm('この参加者を削除しますか？');
                                                 if (!confirmed) return;
-                                                const response = await fetch(`/api/events/${groupId}/${eventId}/manage/members`, {
-                                                    method: 'DELETE',
-                                                    headers: { 'Content-Type': 'application/json' },
-                                                    body: JSON.stringify({ userId: attendee.id }),
-                                                });
-                                                if (!response.ok) {
-                                                    const body = await response.json().catch(() => null) as { message?: string } | null;
-                                                    alert(body?.message ?? '削除に失敗しました');
+                                                const result = await removeMember(groupId, eventId, attendee.id);
+                                                if (!result.ok) {
+                                                    alert(result.message);
                                                     return;
                                                 }
                                                 await reload(true);

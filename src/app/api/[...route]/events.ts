@@ -4,11 +4,9 @@
 
 import { Hono } from 'hono';
 
-import manage from './events/manage';
 import management from './events/management';
 
 const app = new Hono()
-    .route('/:groupId/:eventId/manage', manage)
     .route('/:groupId', management);
 
 export default app;
