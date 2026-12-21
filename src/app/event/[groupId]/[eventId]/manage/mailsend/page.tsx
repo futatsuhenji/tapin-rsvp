@@ -10,7 +10,8 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdownMenu';
 import { Button } from '@/components/ui/button';
-import { honoClient } from '@/lib/hono';
+
+import { sendMemberMail } from './actions';
 
 type RecipientType = 'all' | 'going' | 'went';
 
@@ -42,18 +43,13 @@ export default function MailSendManagePage() {
         setIsSending(true);
         setResult(null);
         try {
-            const response = await honoClient.api.events[':groupId'][':eventId'].manage.members.mail.$post({
-                param: { groupId, eventId },
-                json: { title, content, target: targetPayload },
-            });
-
-            const body = await response.json().catch(() => null);
-            if (!response.ok) {
-                setResult({ ok: false, message: body?.message ?? '送信に失敗しました' });
+            const sendResult = await sendMemberMail(groupId, eventId, title, content, targetPayload);
+            if (!sendResult.ok) {
+                setResult({ ok: false, message: sendResult.message });
                 return;
             }
 
-            setResult({ ok: true, message: body?.message ?? '送信しました' });
+            setResult({ ok: true, message: 'メールを送信しました' });
             setContent('');
         } catch (e) {
             console.error('Failed to send mail', e);
