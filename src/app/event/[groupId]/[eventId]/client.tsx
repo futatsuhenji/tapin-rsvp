@@ -4,6 +4,7 @@
 
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
@@ -205,6 +206,22 @@ export default function EventParticipantPage({
                         {saveMessage && <span className="text-sm text-gray-700">{saveMessage}</span>}
                     </div>
                 </section>
+
+                {/* ログイン中の参加者のみ */}
+                {attendance && attendance.status !== 'ABSENCE' && (
+                    <section className="mt-6 rounded-lg bg-white p-6 shadow-sm border border-gray-100">
+                        <h2 className="text-lg font-semibold text-gray-900">受付用QRコード</h2>
+                        <p className="mt-1 text-sm text-gray-600">当日の受付でこのQRコードを提示してください。</p>
+                        <Image
+                            src={`/api/events/${groupId}/${eventId}/reception-code`}
+                            alt="受付用QRコード"
+                            width={220}
+                            height={220}
+                            unoptimized
+                            className="mt-4 rounded-md border border-gray-200 bg-white"
+                        />
+                    </section>
+                )}
             </div>
         </div>
     );

@@ -10,6 +10,7 @@ import { getMailTransporter } from '@/lib/nodemailer';
 import { getPrismaClient } from '@/lib/prisma';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { getEnvironmentValueOrThrow } from '@/utils/environ';
+import { verifyReceptionCode } from '@/utils/receptionCode';
 
 import type { ActionResult } from '@/utils/action';
 
@@ -236,5 +237,73 @@ export async function updateReception(
             feeAmount: fee?.amount ?? null,
             feePaid: fee?.receipted ?? 0,
         });
+    });
+}
+
+
+/** 受付用QRコードによる受付の結果 */
+export type CheckinResult = {
+    alreadyCheckedIn: boolean;
+    attendee: Attendee;
+};
+
+
+/**
+ * 参加者が提示した受付用QRコード（受付コード）で受付する。
+ *
+ * @param groupId - グループID
+ * @param eventId - イベントID
+ * @param code - 読み取った受付コード
+ * @returns 受付結果
+ */
+export async function checkinByCode(groupId: string, eventId: string, code: string): Promise<ActionResult<CheckinResult>> {
+    await requireEventManager(groupId, eventId);
+    const parsed = z.string().trim().min(1).max(200).safeParse(code);
+    if (!parsed.success) return failure('このイベントの受付用QRコードではありません');
+
+    const userId = await verifyReceptionCode(eventId, parsed.data);
+    if (!userId) return failure('このイベントの受付用QRコードではありません');
+
+    const prisma = await getPrismaClient();
+    const attendance = await prisma.attendance.findUnique({
+        where: { eventId_userId: { eventId, userId } },
+        select: {
+            attendance: true,
+            comment: true,
+            updatedAt: true,
+            user: { select: { id: true, name: true, email: true } },
+        },
+    });
+    if (!attendance) return failure('参加者が見つかりません');
+
+    const before = await prisma.reception.findUnique({
+        where: { eventId_visitorId: { eventId, visitorId: userId } },
+        select: { isRecepted: true, updatedAt: true },
+    });
+    const reception = before?.isRecepted
+        ? before
+        : await prisma.reception.upsert({
+            where: { eventId_visitorId: { eventId, visitorId: userId } },
+            create: { eventId, visitorId: userId, isRecepted: true },
+            update: { isRecepted: true },
+            select: { isRecepted: true, updatedAt: true },
+        });
+    const fee = await prisma.eventFee.findUnique({
+        where: { eventId_visitorId: { eventId, visitorId: userId } },
+        select: { amount: true, receipted: true },
+    });
+
+    return success<CheckinResult>({
+        alreadyCheckedIn: Boolean(before?.isRecepted),
+        attendee: {
+            ...attendance.user,
+            response: attendance.attendance ?? AttendanceType.UNANSWERED,
+            comment: attendance.comment,
+            updatedAt: attendance.updatedAt.toISOString(),
+            isRecepted: reception.isRecepted,
+            receptionUpdatedAt: reception.updatedAt.toISOString(),
+            feeAmount: fee?.amount ?? null,
+            feePaid: fee?.receipted ?? 0,
+        },
     });
 }
