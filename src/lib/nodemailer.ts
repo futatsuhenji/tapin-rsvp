@@ -26,7 +26,7 @@ async function getDefaultTransportConfig(): Promise<MailTransportConfig> {
     return {
         host: await getEnvironmentValueOrThrow('SMTP_HOST'),
         port: Number(await getEnvironmentValueOrThrow('SMTP_PORT')),
-        secure: true,
+        secure: process.env.NODE_ENV === 'production',
         auth: {
             user: await getEnvironmentValueOrThrow('SMTP_USER'),
             pass: await getEnvironmentValueOrThrow('SMTP_PASSWORD'),
