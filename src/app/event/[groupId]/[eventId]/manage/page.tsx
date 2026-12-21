@@ -49,6 +49,7 @@ const HEADER_LINKS: ReadonlyArray<HeaderLink> = [
     },
     { path: '/manage/event', label: 'イベント情報編集', phases: ['beforeInvitation', 'accepting', 'closed', 'upcoming'] },
     { path: '/manage/mailsend', label: '追加メール送信', phases: ['accepting', 'closed', 'upcoming', 'ongoing', 'finished'] },
+    { path: '/manage/reminder', label: 'リマインド送信', phases: ['accepting'] },
     { path: '/manage/receptions', label: '当日出欠管理', phases: ['upcoming', 'ongoing', 'finished'] },
     { path: '/manage/invitation', label: '招待メール設定へ', phases: ['beforeInvitation', 'accepting'], primary: true },
 ];
