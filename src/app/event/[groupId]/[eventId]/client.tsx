@@ -7,10 +7,8 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
-import { honoClient } from '@/lib/hono';
 
-
-type AttendanceStatus = 'PRESENCE' | 'PRESENCE_PARTIALLY' | 'ABSENCE' | 'UNANSWERED';
+export type AttendanceStatus = 'PRESENCE' | 'PRESENCE_PARTIALLY' | 'ABSENCE' | 'UNANSWERED';
 
 export type EventPayload = {
     id: string;
@@ -61,12 +59,14 @@ export default function EventParticipantPage({
     initialEvent,
     initialAttendance,
     initialManageInfo,
+    onAttendanceSave,
 }: {
     groupId: string;
     eventId: string;
     initialEvent: EventPayload;
     initialAttendance: AttendancePayload | null;
     initialManageInfo: ManageInfo;
+    onAttendanceSave: (groupId: string, eventId: string, status: AttendanceStatus, comment: string) => Promise<AttendancePayload | null>;
 }) {
     const [event] = useState<EventPayload>(initialEvent);
     const [attendance, setAttendance] = useState<AttendancePayload | null>(initialAttendance);
@@ -87,20 +87,15 @@ export default function EventParticipantPage({
         setIsSaving(true);
         setSaveMessage(null);
         try {
-            const response = await honoClient.api.events[':groupId'][':eventId'].attendance.$post({
-                param: { groupId, eventId },
-                json: { status: selection, comment },
-            });
-
-            if (!response.ok) {
+            const updated = await onAttendanceSave(groupId, eventId, selection, comment);
+            if (!updated) {
                 setSaveMessage('更新に失敗しました');
                 return;
             }
 
-            const payload = await response.json() as { attendance: AttendancePayload };
-            setAttendance(payload.attendance);
-            setSelection(payload.attendance.status);
-            setComment(payload.attendance.comment ?? '');
+            setAttendance(updated);
+            setSelection(updated.status);
+            setComment(updated.comment ?? '');
             setSaveMessage('出欠を保存しました');
         } catch (e) {
             console.error(e);

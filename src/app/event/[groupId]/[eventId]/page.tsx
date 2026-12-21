@@ -2,12 +2,44 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { notFound } from 'next/navigation';
+import { z } from 'zod';
 
 import EventParticipantPage from './client';
-import type { AttendancePayload, EventPayload, ManageInfo } from './client';
+import type { AttendancePayload, AttendanceStatus, EventPayload, ManageInfo } from './client';
 import { AttendanceType } from '@/generated/prisma/enums';
 import { getPrismaClient } from '@/lib/prisma';
+import { requireEventAccess } from '@/utils/action';
 import { getJwtFromCookieStore } from '@/utils/auth';
+
+async function saveAttendance(
+    groupId: string,
+    eventId: string,
+    status: AttendanceStatus,
+    comment: string,
+): Promise<AttendancePayload | null> {
+    'use server';
+    const user = await requireEventAccess(groupId, eventId);
+    const parsed = z.object({
+        status: z.enum(AttendanceType),
+        comment: z.string().max(1000),
+    }).safeParse({ status, comment });
+    if (!parsed.success) return null;
+
+    const prisma = await getPrismaClient();
+    const where = { eventId_userId: { eventId, userId: user.id } };
+    if (!(await prisma.attendance.findUnique({ where, select: { userId: true } }))) return null;
+
+    const updated = await prisma.attendance.update({
+        where,
+        data: { attendance: parsed.data.status, comment: parsed.data.comment },
+        select: { attendance: true, comment: true, updatedAt: true },
+    });
+    return {
+        status: updated.attendance ?? AttendanceType.UNANSWERED,
+        comment: updated.comment,
+        updatedAt: updated.updatedAt.toISOString(),
+    };
+}
 
 export default async function EventParticipantRoute({
     params,
@@ -82,6 +114,7 @@ export default async function EventParticipantRoute({
             initialEvent={initialEvent}
             initialAttendance={initialAttendance}
             initialManageInfo={initialManageInfo}
+            onAttendanceSave={saveAttendance}
         />
     );
 }
