@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { and, asc, eq, exists, or } from 'drizzle-orm';
 import Link from 'next/link';
 
-import { Prisma } from '@/generated/prisma/client';
-
-import { getPrismaClient } from '@/lib/prisma';
+import { attendances, eventAdministrators, eventGroupAdministrators, eventGroups, events } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
 
 import type { JSX } from 'react';
@@ -40,59 +40,57 @@ function formatDateRange(startsAt: string | null, endsAt: string | null): string
 export default async function EventListPage({ params }: { params: Promise<{ groupId: string }> }): Promise<JSX.Element> {
     const { groupId } = await params;
 
-    const prisma = await getPrismaClient();
+    const database = await getDatabase();
     const jwt = await getJwtFromCookieStore();
 
     if (!jwt) notFound();
     const userId = jwt.user.id;
 
     // グループオーナー / 管理者確認
-    const group = await prisma.eventGroup.findUnique({
-        where: { id: groupId },
-        select: { ownerId: true },
-    });
+    const [group] = await database.select({ ownerId: eventGroups.ownerId }).from(eventGroups).where(eq(eventGroups.id, groupId));
 
     if (!group) notFound();
 
     const isGroupOwner = group.ownerId === userId;
-    const isGroupAdmin = await prisma.eventGroupAdministrator.findUnique({
-        where: { groupId_userId: { groupId, userId } },
-        select: { userId: true },
-    });
+    const [isGroupAdmin] = await database
+        .select({ userId: eventGroupAdministrators.userId })
+        .from(eventGroupAdministrators)
+        .where(and(eq(eventGroupAdministrators.groupId, groupId), eq(eventGroupAdministrators.userId, userId)));
 
-    const whereCondition: Prisma.EventWhereInput = { groupId };
+    const isEventAdmin = exists(database.select().from(eventAdministrators).where(and(
+        eq(eventAdministrators.eventId, events.id),
+        eq(eventAdministrators.userId, userId),
+    )));
+    const isAttendee = exists(database.select().from(attendances).where(and(
+        eq(attendances.eventId, events.id),
+        eq(attendances.userId, userId),
+    )));
 
-    // グループオーナー or グループ管理者は全件
-    if (!isGroupOwner && !isGroupAdmin) {
-        whereCondition.OR = [
-            { ownerId: userId },
-            { administrators: { some: { userId } } },
-            { attendances: { some: { userId } } },
-        ];
-    }
-
-    const events: EventListItem[] = (await prisma.event.findMany({
-        where: whereCondition,
-        orderBy: { startsAt: 'asc' },
-        select: {
-            id: true,
-            name: true,
-            description: true,
-            place: true,
-            startsAt: true,
-            endsAt: true,
-            registrationEndsAt: true,
-            ownerId: true,
-            administrators: { select: { userId: true } },
-        },
+    const eventList: EventListItem[] = (await database
+        .select({
+            id: events.id,
+            name: events.name,
+            description: events.description,
+            place: events.place,
+            startsAt: events.startsAt,
+            endsAt: events.endsAt,
+            registrationEndsAt: events.registrationEndsAt,
+            ownerId: events.ownerId,
+            isEventAdmin: isEventAdmin.mapWith(Boolean),
+        })
+        .from(events)
+        .where(and(
+            eq(events.groupId, groupId),
+            // グループオーナー or グループ管理者は全件
+            isGroupOwner || isGroupAdmin ? undefined : or(eq(events.ownerId, userId), isEventAdmin, isAttendee),
+        ))
+        .orderBy(asc(events.startsAt))
     // eslint-disable-next-line unicorn/no-await-expression-member
-    })).map((event) => {
-        const canManage =
-            event.ownerId === userId || event.administrators.some((admin) => admin.userId === userId) || !!isGroupAdmin;
+    ).map(({ isEventAdmin: isAdministrator, ...event }) => {
+        const canManage = event.ownerId === userId || isAdministrator || !!isGroupAdmin;
         return {
             ...event,
             canManage,
-            administrators: undefined,
         } as unknown as { id: string; name: string; description: string | null; place: string | null; startsAt: string | null; endsAt: string | null; registrationEndsAt: string | null; ownerId: string; canManage: boolean };
     });
 
@@ -120,11 +118,11 @@ export default async function EventListPage({ params }: { params: Promise<{ grou
                     </div>
                 </header>
 
-                {events.length === 0 ? (
+                {eventList.length === 0 ? (
                     <div className="rounded-lg border border-gray-200 bg-white p-6 text-center text-gray-600">イベントがありません</div>
                 ) : (
                     <div className="grid gap-4 md:grid-cols-2">
-                        {events.map((event) => (
+                        {eventList.map((event) => (
                             <div key={event.id} className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm flex flex-col gap-3">
                                 <div className="flex items-start justify-between">
                                     <div>

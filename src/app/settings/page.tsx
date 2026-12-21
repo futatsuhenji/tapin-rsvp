@@ -7,9 +7,11 @@ import LogoutButton from '@/components/logoutButton';
 
 import ProfileEditor from './_components/editor';
 import PasskeySettings from '@/components/passkeySettings';
-import { getPrismaClient } from '@/lib/prisma';
+import { users } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
-import { forbidden } from 'next/navigation';
+import { eq } from 'drizzle-orm';
+import { forbidden, notFound } from 'next/navigation';
 
 
 export default async function SettingsPage() {
@@ -17,13 +19,17 @@ export default async function SettingsPage() {
         'use server';
         const jwt = await getJwtFromCookieStore();
         if (!jwt) forbidden();
-        const prisma = await getPrismaClient();
-        await prisma.user.update({ data: { name }, where: { id: jwt.user.id } });
+        const database = await getDatabase();
+        await database.update(users).set({ name }).where(eq(users.id, jwt.user.id));
     }
     const jwt = await getJwtFromCookieStore();
     if (!jwt) forbidden();
-    const prisma = await getPrismaClient();
-    const user = await prisma.user.findUniqueOrThrow({ select: { email: true, name: true }, where: { id: jwt.user.id } });
+    const database = await getDatabase();
+    const [user] = await database
+        .select({ email: users.email, name: users.name })
+        .from(users)
+        .where(eq(users.id, jwt.user.id));
+    if (!user) notFound();
     return (
         <div className="min-h-screen bg-gray-50">
             <div className="mx-auto max-w-3xl px-4 py-10 space-y-6">

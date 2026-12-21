@@ -7,8 +7,10 @@ import {
     generateRegistrationOptions,
     verifyRegistrationResponse,
 } from '@simplewebauthn/server';
+import { and, asc, eq } from 'drizzle-orm';
 
-import { getPrismaClient } from '@/lib/prisma';
+import { passkeys } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { getRedisClient } from '@/lib/redis';
 import { failure, requireUser, success } from '@/utils/action';
 import {
@@ -39,13 +41,19 @@ export type PasskeyItem = {
  */
 export async function listPasskeys(): Promise<ActionResult<PasskeyItem[]>> {
     const user = await requireUser();
-    const prisma = await getPrismaClient();
-    const passkeys = await prisma.passkey.findMany({
-        where: { userId: user.id },
-        select: { id: true, deviceType: true, backedUp: true, createdAt: true, lastUsedAt: true },
-        orderBy: { createdAt: 'asc' },
-    });
-    return success(passkeys.map((passkey) => ({
+    const database = await getDatabase();
+    const items = await database
+        .select({
+            id: passkeys.id,
+            deviceType: passkeys.deviceType,
+            backedUp: passkeys.backedUp,
+            createdAt: passkeys.createdAt,
+            lastUsedAt: passkeys.lastUsedAt,
+        })
+        .from(passkeys)
+        .where(eq(passkeys.userId, user.id))
+        .orderBy(asc(passkeys.createdAt));
+    return success(items.map((passkey) => ({
         ...passkey,
         createdAt: passkey.createdAt.toISOString(),
         lastUsedAt: passkey.lastUsedAt?.toISOString() ?? null,
@@ -60,9 +68,11 @@ export async function listPasskeys(): Promise<ActionResult<PasskeyItem[]>> {
  */
 export async function deletePasskey(id: string): Promise<ActionResult> {
     const user = await requireUser();
-    const prisma = await getPrismaClient();
-    const { count } = await prisma.passkey.deleteMany({ where: { id, userId: user.id } });
-    return count > 0 ? success() : failure('パスキーが見つかりません');
+    const database = await getDatabase();
+    const deleted = await database.delete(passkeys)
+        .where(and(eq(passkeys.id, id), eq(passkeys.userId, user.id)))
+        .returning({ id: passkeys.id });
+    return deleted.length > 0 ? success() : failure('パスキーが見つかりません');
 }
 
 
@@ -73,12 +83,12 @@ export async function deletePasskey(id: string): Promise<ActionResult> {
  */
 export async function getPasskeyRegistrationOptions(): Promise<ActionResult<PublicKeyCredentialCreationOptionsJSON>> {
     const user = await requireUser();
-    const prisma = await getPrismaClient();
+    const database = await getDatabase();
     const rp = getRelyingParty();
-    const existing = await prisma.passkey.findMany({
-        where: { userId: user.id },
-        select: { id: true, transports: true },
-    });
+    const existing = await database
+        .select({ id: passkeys.id, transports: passkeys.transports })
+        .from(passkeys)
+        .where(eq(passkeys.userId, user.id));
     const options = await generateRegistrationOptions({
         rpName: rp.name,
         rpID: rp.id,
@@ -86,7 +96,7 @@ export async function getPasskeyRegistrationOptions(): Promise<ActionResult<Publ
         userID: new TextEncoder().encode(user.id),
         attestationType: 'none',
         // 同じ認証器への重複登録を防ぐ
-        excludeCredentials: existing.map((passkey) => ({ id: passkey.id, transports: passkey.transports })),
+        excludeCredentials: existing.map((passkey) => ({ id: passkey.id, transports: passkey.transports ?? undefined })),
         authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
     });
     const redis = await getRedisClient();
@@ -127,17 +137,15 @@ export async function registerPasskey(credential: unknown): Promise<ActionResult
     if (!verification.verified) return failure('パスキーを登録できませんでした');
 
     const { credential: registered, credentialDeviceType, credentialBackedUp } = verification.registrationInfo;
-    const prisma = await getPrismaClient();
-    await prisma.passkey.create({
-        data: {
-            id: registered.id,
-            userId: user.id,
-            publicKey: registered.publicKey,
-            counter: registered.counter,
-            transports: registered.transports ?? [],
-            deviceType: credentialDeviceType,
-            backedUp: credentialBackedUp,
-        },
+    const database = await getDatabase();
+    await database.insert(passkeys).values({
+        id: registered.id,
+        userId: user.id,
+        publicKey: registered.publicKey,
+        counter: registered.counter,
+        transports: registered.transports ?? [],
+        deviceType: credentialDeviceType,
+        backedUp: credentialBackedUp,
     });
     return success();
 }

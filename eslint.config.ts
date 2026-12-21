@@ -11,7 +11,7 @@ import tsdoc from 'eslint-plugin-tsdoc';
 import unicorn from 'eslint-plugin-unicorn';
 
 export default defineConfig([
-    globalIgnores(['src/generated/**']),
+    globalIgnores(['drizzle/**']),
     js.configs.recommended,
     sonarjs.configs.recommended,
     unicorn.configs.recommended,
@@ -64,6 +64,8 @@ export default defineConfig([
             'unicorn/filename-case': ['error', { cases: { camelCase: true } }],
             'unicorn/no-negated-condition': 'off',
             'unicorn/no-null': 'off',
+            // Drizzleの `insert(…).values(…)` を配列の `values()` と誤検出するため無効にする
+            'unicorn/no-unused-array-method-return': 'off',
             'unicorn/prevent-abbreviations': [
                 'warn',
                 {

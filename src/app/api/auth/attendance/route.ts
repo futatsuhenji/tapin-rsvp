@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
-import { getPrismaClient } from '@/lib/prisma';
+import { attendances, events, users } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { buildAttendanceRespondPath } from '@/utils/attendance';
 import { ATTENDANCE_TOKEN_COOKIE, ATTENDANCE_TOKEN_TTL_SECONDS, issueAttendanceToken } from '@/utils/auth';
 
@@ -40,15 +42,17 @@ export async function GET(request: NextRequest) {
     if (!parsed.success) return NextResponse.json({ message: 'Invalid parameters' }, { status: 400 });
     const { token, redirectUrl } = parsed.data;
 
-    const prisma = await getPrismaClient();
-    const attendance = await prisma.attendance.findUnique({
-        where: { secret: token },
-        select: {
-            eventId: true,
-            event: { select: { groupId: true } },
-            user: { select: { id: true, email: true } },
-        },
-    });
+    const database = await getDatabase();
+    const [attendance] = await database
+        .select({
+            eventId: attendances.eventId,
+            groupId: events.groupId,
+            user: { id: users.id, email: users.email },
+        })
+        .from(attendances)
+        .innerJoin(events, eq(events.id, attendances.eventId))
+        .innerJoin(users, eq(users.id, attendances.userId))
+        .where(eq(attendances.secret, token));
     if (!attendance) return NextResponse.json({ message: 'Invalid or expired link' }, { status: 404 });
 
     // イベント情報の表示と出欠登録にのみ使用できるトークンを発行する（ログインセッションとは別に管理する）
@@ -58,7 +62,7 @@ export async function GET(request: NextRequest) {
     });
     const response = new NextResponse(null, {
         status: 302,
-        headers: { Location: resolveRedirectPath(redirectUrl, attendance.event.groupId, attendance.eventId) },
+        headers: { Location: resolveRedirectPath(redirectUrl, attendance.groupId, attendance.eventId) },
     });
     response.cookies.set(ATTENDANCE_TOKEN_COOKIE, attendanceToken, {
         maxAge: ATTENDANCE_TOKEN_TTL_SECONDS,

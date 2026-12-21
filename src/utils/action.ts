@@ -5,7 +5,10 @@ import 'server-only';
 
 import { notFound, redirect } from 'next/navigation';
 
-import { getPrismaClient } from '@/lib/prisma';
+import { eq } from 'drizzle-orm';
+
+import { events } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
 import { hasEventAccessPermission, hasEventManagementPermission } from '@/utils/permission';
 
@@ -64,8 +67,8 @@ export async function requireUser(): Promise<{ id: string; email: string }> {
  * @param eventId - イベントID
  */
 async function requireEventInGroup(groupId: string, eventId: string): Promise<void> {
-    const prisma = await getPrismaClient();
-    const event = await prisma.event.findUnique({ where: { id: eventId }, select: { groupId: true } });
+    const database = await getDatabase();
+    const [event] = await database.select({ groupId: events.groupId }).from(events).where(eq(events.id, eventId));
     if (!event || event.groupId !== groupId) notFound();
 }
 

@@ -1,24 +1,29 @@
 // SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { and, asc, eq } from 'drizzle-orm';
 import { forbidden, notFound } from 'next/navigation';
 import { z } from 'zod';
 
 import GroupManagePage from './client';
 import type { Administrator, EventForm, GroupDetail, GroupManageActions } from './client';
-import { getPrismaClient } from '@/lib/prisma';
+import { attendances, eventAdministrators, eventGroupAdministrators, eventGroups, events, users } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
 
 async function requireGroupManager(groupId: string): Promise<{ userId: string; ownerId: string }> {
     const jwt = await getJwtFromCookieStore();
     if (!jwt) forbidden();
 
-    const prisma = await getPrismaClient();
-    const group = await prisma.eventGroup.findUnique({
-        where: { id: groupId },
-        select: {
-            ownerId: true,
-            administrators: { where: { userId: jwt.user.id }, select: { userId: true } },
+    const database = await getDatabase();
+    const group = await database.query.eventGroups.findFirst({
+        where: eq(eventGroups.id, groupId),
+        columns: { ownerId: true },
+        with: {
+            administrators: {
+                where: eq(eventGroupAdministrators.userId, jwt.user.id),
+                columns: { userId: true },
+            },
         },
     });
     if (!group) notFound();
@@ -32,19 +37,24 @@ async function updateGroup(groupId: string, name: string, description: string): 
     const trimmedName = name.trim();
     if (!trimmedName) throw new Error('グループ名を入力してください');
 
-    const prisma = await getPrismaClient();
-    const group = await prisma.eventGroup.update({
-        where: { id: groupId },
-        select: {
-            id: true,
-            name: true,
-            description: true,
-            ownerId: true,
-            owner: { select: { name: true, email: true } },
-        },
-        data: { name: trimmedName, description: description.trim() || null },
-    });
-    return { ...group, ownerName: group.owner.name, ownerEmail: group.owner.email };
+    const database = await getDatabase();
+    await database.update(eventGroups)
+        .set({ name: trimmedName, description: description.trim() || null })
+        .where(eq(eventGroups.id, groupId));
+    const [group] = await database
+        .select({
+            id: eventGroups.id,
+            name: eventGroups.name,
+            description: eventGroups.description,
+            ownerId: eventGroups.ownerId,
+            ownerName: users.name,
+            ownerEmail: users.email,
+        })
+        .from(eventGroups)
+        .innerJoin(users, eq(users.id, eventGroups.ownerId))
+        .where(eq(eventGroups.id, groupId));
+    if (!group) notFound();
+    return group;
 }
 
 async function addAdministrator(groupId: string, email: string): Promise<Administrator> {
@@ -53,26 +63,29 @@ async function addAdministrator(groupId: string, email: string): Promise<Adminis
     const parsedEmail = z.email().safeParse(email.trim());
     if (!parsedEmail.success) throw new Error('メールアドレスが正しくありません');
 
-    const prisma = await getPrismaClient();
-    const group = await prisma.eventGroup.findUnique({ where: { id: groupId }, select: { ownerId: true } });
+    const database = await getDatabase();
+    const [group] = await database.select({ ownerId: eventGroups.ownerId }).from(eventGroups).where(eq(eventGroups.id, groupId));
     if (!group) notFound();
-    const user = await prisma.user.findUnique({ where: { email: parsedEmail.data } });
+    const [user] = await database
+        .select({ id: users.id, name: users.name, email: users.email })
+        .from(users)
+        .where(eq(users.email, parsedEmail.data));
     if (!user) throw new Error('ユーザーが見つかりません');
     if (user.id === group.ownerId) throw new Error('オーナーはすでに管理者です');
 
-    const existing = await prisma.eventGroupAdministrator.findUnique({
-        where: { groupId_userId: { groupId, userId: user.id } },
-    });
+    const [existing] = await database
+        .select({ userId: eventGroupAdministrators.userId })
+        .from(eventGroupAdministrators)
+        .where(and(eq(eventGroupAdministrators.groupId, groupId), eq(eventGroupAdministrators.userId, user.id)));
     if (existing) throw new Error('このユーザーはすでに管理者です');
 
-    const created = await prisma.eventGroupAdministrator.create({
-        data: { groupId, userId: user.id },
-        select: { createdAt: true, user: { select: { id: true, name: true, email: true } } },
-    });
+    const [created] = await database.insert(eventGroupAdministrators)
+        .values({ groupId, userId: user.id })
+        .returning({ createdAt: eventGroupAdministrators.createdAt });
     return {
-        id: created.user.id,
-        name: created.user.name,
-        email: created.user.email,
+        id: user.id,
+        name: user.name,
+        email: user.email,
         role: 'admin',
         addedAt: created.createdAt.toISOString(),
     };
@@ -81,15 +94,15 @@ async function addAdministrator(groupId: string, email: string): Promise<Adminis
 async function removeAdministrator(groupId: string, userId: string): Promise<void> {
     'use server';
     await requireGroupManager(groupId);
-    const prisma = await getPrismaClient();
-    const group = await prisma.eventGroup.findUnique({ where: { id: groupId }, select: { ownerId: true } });
+    const database = await getDatabase();
+    const [group] = await database.select({ ownerId: eventGroups.ownerId }).from(eventGroups).where(eq(eventGroups.id, groupId));
     if (!group) notFound();
     if (group.ownerId === userId) throw new Error('オーナーは削除できません');
 
-    const result = await prisma.eventGroupAdministrator.deleteMany({
-        where: { groupId, userId },
-    });
-    if (result.count === 0) throw new Error('管理者が見つかりません');
+    const deleted = await database.delete(eventGroupAdministrators)
+        .where(and(eq(eventGroupAdministrators.groupId, groupId), eq(eventGroupAdministrators.userId, userId)))
+        .returning({ userId: eventGroupAdministrators.userId });
+    if (deleted.length === 0) throw new Error('管理者が見つかりません');
 }
 
 async function createEvent(groupId: string, form: EventForm): Promise<string> {
@@ -105,10 +118,10 @@ async function createEvent(groupId: string, form: EventForm): Promise<string> {
         return date;
     };
 
-    const prisma = await getPrismaClient();
-    return prisma.$transaction(async (tx) => {
-        const event = await tx.event.create({
-            data: {
+    const database = await getDatabase();
+    return database.transaction(async (tx) => {
+        const [event] = await tx.insert(events)
+            .values({
                 groupId,
                 ownerId,
                 name: parsedName,
@@ -119,28 +132,18 @@ async function createEvent(groupId: string, form: EventForm): Promise<string> {
                 endsAt: parseDate(form.endsAt),
                 registrationEndsAt: parseDate(form.registrationEndsAt),
                 allowVisitorListSharing: form.allowVisitorListSharing,
-            },
-            select: { id: true },
-        });
+            })
+            .returning({ id: events.id });
 
-        await tx.eventAdministrator.create({ data: { eventId: event.id, userId: ownerId } });
-        await tx.attendance.upsert({
-            where: { eventId_userId: { eventId: event.id, userId: ownerId } },
-            create: { eventId: event.id, userId: ownerId },
-            update: {},
-        });
+        await tx.insert(eventAdministrators).values({ eventId: event.id, userId: ownerId });
 
-        const groupAdmins = await tx.eventGroupAdministrator.findMany({
-            where: { groupId },
-            select: { userId: true },
-        });
-        for (const admin of groupAdmins) {
-            await tx.attendance.upsert({
-                where: { eventId_userId: { eventId: event.id, userId: admin.userId } },
-                create: { eventId: event.id, userId: admin.userId },
-                update: {},
-            });
-        }
+        const groupAdmins = await tx
+            .select({ userId: eventGroupAdministrators.userId })
+            .from(eventGroupAdministrators)
+            .where(eq(eventGroupAdministrators.groupId, groupId));
+        await tx.insert(attendances)
+            .values([ownerId, ...groupAdmins.map((admin) => admin.userId)].map((userId) => ({ eventId: event.id, userId })))
+            .onConflictDoNothing();
         return event.id;
     });
 }
@@ -148,23 +151,19 @@ async function createEvent(groupId: string, form: EventForm): Promise<string> {
 export default async function GroupManageRoute({ params }: { params: Promise<{ groupId: string }> }) {
     const { groupId } = await params;
     await requireGroupManager(groupId);
-    const prisma = await getPrismaClient();
-    const group = await prisma.eventGroup.findUnique({
-        where: { id: groupId },
-        select: {
-            id: true,
-            name: true,
-            description: true,
-            ownerId: true,
-            owner: { select: { id: true, name: true, email: true } },
-        },
+    const database = await getDatabase();
+    const group = await database.query.eventGroups.findFirst({
+        where: eq(eventGroups.id, groupId),
+        columns: { id: true, name: true, description: true, ownerId: true },
+        with: { owner: { columns: { id: true, name: true, email: true } } },
     });
     if (!group) notFound();
 
-    const administrators = await prisma.eventGroupAdministrator.findMany({
-        where: { groupId },
-        orderBy: { createdAt: 'asc' },
-        select: { createdAt: true, user: { select: { id: true, name: true, email: true } } },
+    const administrators = await database.query.eventGroupAdministrators.findMany({
+        where: eq(eventGroupAdministrators.groupId, groupId),
+        orderBy: [asc(eventGroupAdministrators.createdAt)],
+        columns: { createdAt: true },
+        with: { user: { columns: { id: true, name: true, email: true } } },
     });
     const initialGroup: GroupDetail = {
         ...group,

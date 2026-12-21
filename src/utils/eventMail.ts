@@ -3,11 +3,13 @@
 
 import 'server-only';
 
+import { eq } from 'drizzle-orm';
+
+import { eventSmtpSettings } from '@/db/schema';
 import { getDefaultMailFrom, getMailTransporter } from '@/lib/nodemailer';
 
 import type { Transporter } from 'nodemailer';
-import type { PrismaClient } from '@/generated/prisma/client';
-import type { TransactionClient } from '@/lib/prisma';
+import type { DatabaseOrTransaction } from '@/lib/database';
 
 
 /** メールの送信元（トランスポートとFromアドレス） */
@@ -24,26 +26,26 @@ export type MailSender = {
  * SMTP設定がない場合は既定の設定を用いる。
  * イベント独自のSMTP設定を用いる場合は、使用後に `close()` で接続を閉じること。
  *
- * @param prisma - Prismaクライアントまたはトランザクションクライアント
+ * @param database - データベースクライアントまたはトランザクション
  * @param eventId - イベントID
  * @returns メール送信手段と送信元アドレス
  */
 export async function getEventMailSender(
-    prisma: PrismaClient | TransactionClient,
+    database: DatabaseOrTransaction,
     eventId: string,
 ): Promise<MailSender> {
-    const smtpSetting = await prisma.eventSmtpSetting.findUnique({
-        where: { eventId },
-        select: {
-            host: true,
-            port: true,
-            secure: true,
-            user: true,
-            password: true,
-            fromName: true,
-            fromEmail: true,
-        },
-    });
+    const [smtpSetting] = await database
+        .select({
+            host: eventSmtpSettings.host,
+            port: eventSmtpSettings.port,
+            secure: eventSmtpSettings.secure,
+            user: eventSmtpSettings.user,
+            password: eventSmtpSettings.password,
+            fromName: eventSmtpSettings.fromName,
+            fromEmail: eventSmtpSettings.fromEmail,
+        })
+        .from(eventSmtpSettings)
+        .where(eq(eventSmtpSettings.eventId, eventId));
 
     if (!smtpSetting) {
         return {

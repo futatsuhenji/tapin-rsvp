@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
-import { getPrismaClient } from '@/lib/prisma';
+import { users } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { sanitizeRedirectPath, setSessionCookie, validateEmailVerificationToken } from '@/utils/auth';
 
 import type { NextRequest } from 'next/server';
@@ -21,15 +23,14 @@ export async function GET(request: NextRequest) {
 
     let user;
     try {
-        const prisma = await getPrismaClient();
+        const database = await getDatabase();
         const email = await validateEmailVerificationToken(token);
         const defaultName = email.split('@', 1)[0] || 'ユーザー';
-        user = await prisma.user.upsert({
-            where: { email },
-            update: {},
-            create: { email, name: defaultName },
-            select: { id: true, email: true },
-        });
+        // 既存のユーザーは変更しない（RETURNINGで既存の行を返すため、更新日時も含めて元の値のまま更新する）
+        [user] = await database.insert(users)
+            .values({ email, name: defaultName })
+            .onConflictDoUpdate({ target: users.email, set: { updatedAt: sql`${users.updatedAt}` } })
+            .returning({ id: users.id, email: users.email });
     } catch (e) {
         console.error(e);
         return NextResponse.json({ message: 'Invalid or expired token' }, { status: 400 });

@@ -3,15 +3,17 @@
 
 'use server';
 
+import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { AttendanceType } from '@/generated/prisma/enums';
-import { getPrismaClient } from '@/lib/prisma';
+import { AttendanceType } from '@/db/enums';
+import { attendances, events, receptions, users } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { getEventMailSender, textToHtml } from '@/utils/eventMail';
 import { recordDeliveryResults, sendMails } from '@/utils/mailSender';
 
-import type { PrismaClient } from '@/generated/prisma/client';
+import type { Database } from '@/lib/database';
 import type { ActionResult } from '@/utils/action';
 
 
@@ -21,38 +23,39 @@ export type MailTarget = 'all' | 'planned' | 'attended';
 /**
  * 送信対象のメールアドレスを収集する。
  *
- * @param prisma - Prismaクライアント
+ * @param database - データベースクライアント
  * @param eventId - イベントID
  * @param target - 送信対象
  * @returns メールアドレスをキーとする送信対象
  */
 async function collectRecipients(
-    prisma: PrismaClient,
+    database: Database,
     eventId: string,
     target: MailTarget,
 ): Promise<Map<string, { id: string; name: string; email: string }>> {
+    const userColumns = { id: users.id, name: users.name, email: users.email };
     const checkedInTargets = target === 'attended'
-        ? await prisma.reception.findMany({
-            where: { eventId, isRecepted: true },
-            select: { visitor: { select: { id: true, name: true, email: true } } },
-        })
+        ? await database
+            .select(userColumns)
+            .from(receptions)
+            .innerJoin(users, eq(users.id, receptions.visitorId))
+            .where(and(eq(receptions.eventId, eventId), eq(receptions.isRecepted, true)))
         : [];
 
+    const plannedCondition = target === 'all'
+        ? undefined
+        : inArray(attendances.attendance, [AttendanceType.PRESENCE, AttendanceType.PRESENCE_PARTIALLY]);
     // 受付記録がない場合は、参加予定者を参加者とみなす。
     const plannedTargets = target === 'attended' && checkedInTargets.length > 0
         ? []
-        : await prisma.attendance.findMany({
-            where: {
-                eventId,
-                ...(target === 'all'
-                    ? {}
-                    : { attendance: { in: [AttendanceType.PRESENCE, AttendanceType.PRESENCE_PARTIALLY] } }),
-            },
-            select: { user: { select: { id: true, name: true, email: true } } },
-        });
+        : await database
+            .select(userColumns)
+            .from(attendances)
+            .innerJoin(users, eq(users.id, attendances.userId))
+            .where(and(eq(attendances.eventId, eventId), plannedCondition));
 
     const recipients = new Map<string, { id: string; name: string; email: string }>();
-    for (const user of [...checkedInTargets.map(({ visitor }) => visitor), ...plannedTargets.map(({ user }) => user)]) {
+    for (const user of [...checkedInTargets, ...plannedTargets]) {
         if (user.email && !recipients.has(user.email)) recipients.set(user.email, user);
     }
 
@@ -85,8 +88,9 @@ export async function sendMemberMail(
     }).safeParse({ title, content, target });
     if (!parsed.success) return failure('件名と本文を入力してください');
 
-    const prisma = await getPrismaClient();
-    const event = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { endsAt: true } });
+    const database = await getDatabase();
+    const [event] = await database.select({ endsAt: events.endsAt }).from(events).where(eq(events.id, eventId));
+    if (!event) throw new Error('Event not found');
 
     const hasEnded = event.endsAt ? event.endsAt <= new Date() : false;
     if (target === 'planned' && hasEnded) {
@@ -96,10 +100,10 @@ export async function sendMemberMail(
         return failure('イベント終了後のみ「参加者」を選択できます');
     }
 
-    const recipients = await collectRecipients(prisma, eventId, parsed.data.target);
+    const recipients = await collectRecipients(database, eventId, parsed.data.target);
     if (recipients.size === 0) return failure('送信対象がありません');
 
-    const sender = await getEventMailSender(prisma, eventId);
+    const sender = await getEventMailSender(database, eventId);
     const html = `<!DOCTYPE html><html lang="ja"><body><div style="font-size:14px;line-height:1.7;">${textToHtml(parsed.data.content, 12)}</div></body></html>`;
 
     const result = await sendMails(

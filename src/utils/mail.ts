@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { getMailTransporter } from '@/lib/nodemailer';
-import { AttendanceType } from '@/generated/prisma/enums';
+import { AttendanceType } from '@/db/enums';
 import { buildAttendanceLink, buildEventPageLink } from '@/utils/attendance';
 import { getEnvironmentValueOrThrow } from '@/utils/environ';
 

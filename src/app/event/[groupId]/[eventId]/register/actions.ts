@@ -3,9 +3,11 @@
 
 'use server';
 
+import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { getPrismaClient } from '@/lib/prisma';
+import { events } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { failure, success } from '@/utils/action';
 import { issueRegistrationToken } from '@/utils/registration';
 
@@ -33,11 +35,8 @@ export async function requestRegistration(
     }).safeParse({ email, name });
     if (!parsed.success) return failure('名前とメールアドレスを正しく入力してください。');
 
-    const prisma = await getPrismaClient();
-    const event = await prisma.event.findUnique({
-        where: { id: eventId },
-        select: { groupId: true },
-    });
+    const database = await getDatabase();
+    const [event] = await database.select({ groupId: events.groupId }).from(events).where(eq(events.id, eventId));
     if (!event || event.groupId !== groupId) return failure('イベントが見つかりませんでした。');
 
     return success(await issueRegistrationToken({ groupId, eventId, ...parsed.data }));

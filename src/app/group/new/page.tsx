@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { forbidden } from 'next/navigation';
 
 import GroupCreateForm from './client';
-import { getPrismaClient } from '@/lib/prisma';
+import { eventGroups } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
 
 export const dynamic = 'force-dynamic';
@@ -15,11 +16,10 @@ export default async function GroupCreatePage() {
         'use server';
         const jwt = await getJwtFromCookieStore();
         if (!jwt) forbidden();
-        const prisma = await getPrismaClient();
-        const result = await prisma.eventGroup.create({
-            select: { id: true },
-            data: { ownerId: jwt.user.id, name, description },
-        });
+        const database = await getDatabase();
+        const [result] = await database.insert(eventGroups)
+            .values({ ownerId: jwt.user.id, name, description })
+            .returning({ id: eventGroups.id });
         return result.id;
     }
     const jwt = await getJwtFromCookieStore();

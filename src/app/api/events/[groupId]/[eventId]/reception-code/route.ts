@@ -5,7 +5,10 @@
 import { NextResponse } from 'next/server';
 import QRCode from 'qrcode';
 
-import { getPrismaClient } from '@/lib/prisma';
+import { and, eq } from 'drizzle-orm';
+
+import { attendances, events } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
 import { buildReceptionCheckinUrl, issueReceptionCode } from '@/utils/receptionCode';
 
@@ -23,12 +26,13 @@ export async function GET(
     const jwt = await getJwtFromCookieStore();
     if (!jwt) return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
 
-    const prisma = await getPrismaClient();
-    const attendance = await prisma.attendance.findUnique({
-        where: { eventId_userId: { eventId, userId: jwt.user.id } },
-        select: { event: { select: { groupId: true } } },
-    });
-    if (!attendance || attendance.event.groupId !== groupId) {
+    const database = await getDatabase();
+    const [attendance] = await database
+        .select({ groupId: events.groupId })
+        .from(attendances)
+        .innerJoin(events, eq(events.id, attendances.eventId))
+        .where(and(eq(attendances.eventId, eventId), eq(attendances.userId, jwt.user.id)));
+    if (!attendance || attendance.groupId !== groupId) {
         return NextResponse.json({ message: 'Attendance not found' }, { status: 404 });
     }
 

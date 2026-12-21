@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 
-import { getPrismaClient } from '@/lib/prisma';
+import { attendances, events, users } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
 import { hasEventManagementPermission } from '@/utils/permission';
 import { SHARED_ATTENDANCE_TYPES } from '@/utils/visitorListSharing';
@@ -20,11 +22,11 @@ export default async function SharedAttendeeListPage({
     const jwt = await getJwtFromCookieStore();
     if (!jwt) redirect('/login');
 
-    const prisma = await getPrismaClient();
-    const event = await prisma.event.findUnique({
-        where: { id: eventId },
-        select: { groupId: true, name: true, allowVisitorListSharing: true },
-    });
+    const database = await getDatabase();
+    const [event] = await database
+        .select({ groupId: events.groupId, name: events.name, allowVisitorListSharing: events.allowVisitorListSharing })
+        .from(events)
+        .where(eq(events.id, eventId));
     if (!event || event.groupId !== groupId) notFound();
 
     // 参加者一覧（出席者の共有）は、共有が有効なイベントで、出席と回答した参加者（および管理者）のみが閲覧でき、
@@ -33,10 +35,10 @@ export default async function SharedAttendeeListPage({
     if (!event.allowVisitorListSharing) {
         reason = 'このイベントでは参加者一覧は共有されていません';
     } else {
-        const ownAttendance = await prisma.attendance.findUnique({
-            where: { eventId_userId: { eventId, userId: jwt.user.id } },
-            select: { attendance: true },
-        });
+        const [ownAttendance] = await database
+            .select({ attendance: attendances.attendance })
+            .from(attendances)
+            .where(and(eq(attendances.eventId, eventId), eq(attendances.userId, jwt.user.id)));
         const isAttending = ownAttendance?.attendance
             ? SHARED_ATTENDANCE_TYPES.includes(ownAttendance.attendance)
             : false;
@@ -46,11 +48,12 @@ export default async function SharedAttendeeListPage({
     }
 
     const attendees = reason === null
-        ? await prisma.attendance.findMany({
-            where: { eventId, attendance: { in: SHARED_ATTENDANCE_TYPES } },
-            select: { attendance: true, user: { select: { name: true } } },
-            orderBy: { user: { name: 'asc' } },
-        })
+        ? await database
+            .select({ attendance: attendances.attendance, user: { name: users.name } })
+            .from(attendances)
+            .innerJoin(users, eq(users.id, attendances.userId))
+            .where(and(eq(attendances.eventId, eventId), inArray(attendances.attendance, SHARED_ATTENDANCE_TYPES)))
+            .orderBy(asc(users.name))
         : [];
 
     return (

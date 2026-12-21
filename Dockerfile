@@ -35,8 +35,7 @@ RUN mkdir -p ${NEXT_CACHE_DIR} && chown -R node:node ${NEXT_CACHE_DIR}
 
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/public ./public
-COPY --from=builder /app/prisma ./prisma
-COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
+COPY --from=builder /app/drizzle ./drizzle
 
 USER node
 EXPOSE ${PORT}

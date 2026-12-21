@@ -19,7 +19,7 @@
 - Tailwind CSS
 - PostgreSQL
 - Valkey
-- Prisma (Drizzleに移行予定)
+- Drizzle ORM
 
 Next.js、および関連するマーク、デザイン、ロゴは、米国およびその他の国における Vercel, Inc. またはその関連会社の商標または登録商標です。  
 Tailwindの名称およびロゴは、Tailwind Labs Inc.の商標です。   
@@ -38,6 +38,9 @@ Valkeyの名称およびロゴは、LF Projects, LLCの商標です。
 ```sh
 pnpm dev
 ```
+
+マイグレーションは、サーバーの起動時に自動的に適用されます。
+スキーマ（`src/db/schema.ts`）を変更した場合は、`pnpm db:generate` でマイグレーションを作成してから、サーバーを再起動してください。
 
 ### 本番環境
 

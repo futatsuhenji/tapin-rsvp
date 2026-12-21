@@ -4,8 +4,11 @@
 
 import { NextResponse } from 'next/server';
 
-import { AttendanceType } from '@/generated/prisma/enums';
-import { getPrismaClient } from '@/lib/prisma';
+import { and, eq } from 'drizzle-orm';
+
+import { AttendanceType } from '@/db/enums';
+import { attendances } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { recordAttendanceHistory } from '@/utils/attendanceHistory';
 import { buildAttendanceAuthUrl, buildAttendanceRespondPath } from '@/utils/attendance';
 import { getAttendanceTokenFromCookieStore, getJwtFromCookieStore } from '@/utils/auth';
@@ -49,12 +52,12 @@ export async function GET(
     const userId = attendanceToken?.user.id ?? session?.user.id;
     if (!userId) return redirectTo(eventPage);
 
-    const prisma = await getPrismaClient();
-    const attendance = await prisma.attendance.findUnique({
-        where: { eventId_userId: { eventId, userId } },
-        include: {
+    const database = await getDatabase();
+    const attendance = await database.query.attendances.findFirst({
+        where: and(eq(attendances.eventId, eventId), eq(attendances.userId, userId)),
+        with: {
             event: true,
-            user: { select: { email: true, name: true } },
+            user: { columns: { email: true, name: true } },
         },
     });
     if (!attendance || attendance.event.groupId !== groupId) {
@@ -67,14 +70,10 @@ export async function GET(
 
     const newAttendance = decision === 'attend' ? AttendanceType.PRESENCE : AttendanceType.ABSENCE;
     // リンクは繰り返し使用できるため、トークン（secret）は再生成しない
-    await prisma.$transaction(async (tx) => {
-        await tx.attendance.update({
-            where: { eventId_userId: { eventId, userId } },
-            data: {
-                attendance: newAttendance,
-                isMailOpened: true,
-            },
-        });
+    await database.transaction(async (tx) => {
+        await tx.update(attendances)
+            .set({ attendance: newAttendance, isMailOpened: true })
+            .where(and(eq(attendances.eventId, eventId), eq(attendances.userId, userId)));
         await recordAttendanceHistory(tx, {
             eventId,
             userId,

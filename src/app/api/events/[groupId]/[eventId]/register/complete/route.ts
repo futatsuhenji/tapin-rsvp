@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 
 import { recordAttendanceHistory } from '@/utils/attendanceHistory';
-import { AttendanceType } from '@/generated/prisma/enums';
-import { getPrismaClient } from '@/lib/prisma';
+import { AttendanceType } from '@/db/enums';
+import { attendances, events, receptions, users } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
 import { consumeRegistrationToken } from '@/utils/registration';
 
@@ -47,30 +49,26 @@ export async function GET(
         return redirectToResult(groupId, eventId, 'email-mismatch');
     }
 
-    const prisma = await getPrismaClient();
-    const event = await prisma.event.findUnique({
-        where: { id: eventId },
-        select: { groupId: true },
-    });
+    const database = await getDatabase();
+    const [event] = await database.select({ groupId: events.groupId }).from(events).where(eq(events.id, eventId));
     if (!event || event.groupId !== groupId) {
         return redirectToResult(groupId, eventId, 'event-not-found');
     }
 
     try {
-        await prisma.$transaction(async (tx) => {
-            const user = await tx.user.upsert({
-                where: { email: payload.email },
-                update: { name: payload.name },
-                create: { email: payload.email, name: payload.name },
-                select: { id: true },
-            });
+        await database.transaction(async (tx) => {
+            const [user] = await tx.insert(users)
+                .values({ email: payload.email, name: payload.name })
+                .onConflictDoUpdate({ target: users.email, set: { name: payload.name } })
+                .returning({ id: users.id });
 
-            const attendance = await tx.attendance.upsert({
-                where: { eventId_userId: { eventId, userId: user.id } },
-                create: { eventId, userId: user.id, attendance: AttendanceType.PRESENCE },
-                update: { attendance: AttendanceType.PRESENCE },
-                select: { comment: true },
-            });
+            const [attendance] = await tx.insert(attendances)
+                .values({ eventId, userId: user.id, attendance: AttendanceType.PRESENCE })
+                .onConflictDoUpdate({
+                    target: [attendances.eventId, attendances.userId],
+                    set: { attendance: AttendanceType.PRESENCE },
+                })
+                .returning({ comment: attendances.comment });
             await recordAttendanceHistory(tx, {
                 eventId,
                 userId: user.id,
@@ -79,11 +77,12 @@ export async function GET(
                 source: 'register',
             });
 
-            await tx.reception.upsert({
-                where: { eventId_visitorId: { eventId, visitorId: user.id } },
-                create: { eventId, visitorId: user.id, isRecepted: true },
-                update: { isRecepted: true },
-            });
+            await tx.insert(receptions)
+                .values({ eventId, visitorId: user.id, isRecepted: true })
+                .onConflictDoUpdate({
+                    target: [receptions.eventId, receptions.visitorId],
+                    set: { isRecepted: true },
+                });
         });
     } catch (e) {
         console.error('Failed to complete event registration', e);

@@ -7,10 +7,12 @@ import {
     generateAuthenticationOptions,
     verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
+import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
+import { passkeys, users } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { getMailTransporter } from '@/lib/nodemailer';
-import { getPrismaClient } from '@/lib/prisma';
 import { getRedisClient } from '@/lib/redis';
 import { failure, success } from '@/utils/action';
 import {
@@ -94,14 +96,14 @@ export async function requestEmailVerification(email: string, redirectUrl?: stri
  * @returns ユーザー
  */
 async function findOrCreateUser(email: string): Promise<{ id: string; email: string }> {
-    const prisma = await getPrismaClient();
+    const database = await getDatabase();
     const defaultName = email.split('@', 1)[0] || 'ユーザー';
-    return prisma.user.upsert({
-        where: { email },
-        update: {},
-        create: { email, name: defaultName },
-        select: { id: true, email: true },
-    });
+    // 既存のユーザーは変更しない（RETURNINGで既存の行を返すため、更新日時も含めて元の値のまま更新する）
+    const [user] = await database.insert(users)
+        .values({ email, name: defaultName })
+        .onConflictDoUpdate({ target: users.email, set: { updatedAt: sql`${users.updatedAt}` } })
+        .returning({ id: users.id, email: users.email });
+    return user;
 }
 
 
@@ -164,10 +166,10 @@ export async function loginWithPasskey(
     if (!parsed.success) return failure('パスキーで認証できませんでした');
     const response = parsed.data.credential;
 
-    const prisma = await getPrismaClient();
-    const passkey = await prisma.passkey.findUnique({
-        where: { id: response.id },
-        include: { user: { select: { id: true, email: true } } },
+    const database = await getDatabase();
+    const passkey = await database.query.passkeys.findFirst({
+        where: eq(passkeys.id, response.id),
+        with: { user: { columns: { id: true, email: true } } },
     });
     if (!passkey) return failure('このパスキーは登録されていません');
 
@@ -185,7 +187,7 @@ export async function loginWithPasskey(
                 id: passkey.id,
                 publicKey: passkey.publicKey,
                 counter: Number(passkey.counter),
-                transports: passkey.transports,
+                transports: passkey.transports ?? undefined,
             },
             requireUserVerification: false,
         });
@@ -195,10 +197,9 @@ export async function loginWithPasskey(
     }
     if (!verification.verified) return failure('パスキーで認証できませんでした');
 
-    await prisma.passkey.update({
-        where: { id: passkey.id },
-        data: { counter: verification.authenticationInfo.newCounter, lastUsedAt: new Date() },
-    });
+    await database.update(passkeys)
+        .set({ counter: verification.authenticationInfo.newCounter, lastUsedAt: new Date() })
+        .where(eq(passkeys.id, passkey.id));
     await setSessionCookie({ id: passkey.user.id, email: passkey.user.email });
     return success({ redirectUrl: sanitizeRedirectPath(parsed.data.redirectUrl) });
 }

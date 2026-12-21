@@ -3,15 +3,18 @@
 
 'use server';
 
+import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { AttendanceType } from '@/generated/prisma/enums';
+import { AttendanceType } from '@/db/enums';
+import { attendances, eventFees, events, receptions, users } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { getMailTransporter } from '@/lib/nodemailer';
-import { getPrismaClient } from '@/lib/prisma';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { getEnvironmentValueOrThrow } from '@/utils/environ';
 import { verifyReceptionCode } from '@/utils/receptionCode';
 
+import type { DatabaseOrTransaction } from '@/lib/database';
 import type { ActionResult } from '@/utils/action';
 
 
@@ -68,6 +71,104 @@ const receptionUpdateSchema = z.object({
 
 
 /**
+ * 参加者の出欠情報を取得する。
+ *
+ * @param database - データベースクライアントまたはトランザクション
+ * @param eventId - イベントID
+ * @param userId - 参加者のユーザーID
+ * @returns 出欠情報（参加者でなければ undefined）
+ */
+async function findAttendance(database: DatabaseOrTransaction, eventId: string, userId: string) {
+    const [attendance] = await database
+        .select({
+            attendance: attendances.attendance,
+            comment: attendances.comment,
+            updatedAt: attendances.updatedAt,
+            user: { id: users.id, name: users.name, email: users.email },
+        })
+        .from(attendances)
+        .innerJoin(users, eq(users.id, attendances.userId))
+        .where(and(eq(attendances.eventId, eventId), eq(attendances.userId, userId)));
+    return attendance;
+}
+
+
+/**
+ * 参加者の受付状況を取得する。
+ *
+ * @param database - データベースクライアントまたはトランザクション
+ * @param eventId - イベントID
+ * @param userId - 参加者のユーザーID
+ * @returns 受付状況（未登録なら undefined）
+ */
+async function findReception(database: DatabaseOrTransaction, eventId: string, userId: string) {
+    const [reception] = await database
+        .select({ isRecepted: receptions.isRecepted, updatedAt: receptions.updatedAt })
+        .from(receptions)
+        .where(and(eq(receptions.eventId, eventId), eq(receptions.visitorId, userId)));
+    return reception;
+}
+
+
+/**
+ * 参加者の受付状況を設定する。
+ *
+ * @param database - データベースクライアントまたはトランザクション
+ * @param eventId - イベントID
+ * @param userId - 参加者のユーザーID
+ * @param isRecepted - 受付済みかどうか
+ * @returns 設定後の受付状況
+ */
+async function upsertReception(database: DatabaseOrTransaction, eventId: string, userId: string, isRecepted: boolean) {
+    const [reception] = await database.insert(receptions)
+        .values({ eventId, visitorId: userId, isRecepted })
+        .onConflictDoUpdate({ target: [receptions.eventId, receptions.visitorId], set: { isRecepted } })
+        .returning({ isRecepted: receptions.isRecepted, updatedAt: receptions.updatedAt });
+    return reception;
+}
+
+
+/**
+ * 参加者の会費の徴収状況を取得する。
+ *
+ * @param database - データベースクライアントまたはトランザクション
+ * @param eventId - イベントID
+ * @param userId - 参加者のユーザーID
+ * @returns 会費の徴収状況（未設定なら undefined）
+ */
+async function findFee(database: DatabaseOrTransaction, eventId: string, userId: string) {
+    const [fee] = await database
+        .select({ amount: eventFees.amount, receipted: eventFees.receipted })
+        .from(eventFees)
+        .where(and(eq(eventFees.eventId, eventId), eq(eventFees.visitorId, userId)));
+    return fee;
+}
+
+
+/**
+ * 参加者の会費・徴収額を設定する。
+ *
+ * @param database - データベースクライアントまたはトランザクション
+ * @param eventId - イベントID
+ * @param userId - 参加者のユーザーID
+ * @param fee - 会費と徴収額（省略した項目は変更しない。新規作成時は0とする）
+ * @returns 設定後の会費の徴収状況
+ */
+async function upsertFee(
+    database: DatabaseOrTransaction,
+    eventId: string,
+    userId: string,
+    { amount, receipted }: { amount?: number; receipted?: number },
+) {
+    const [fee] = await database.insert(eventFees)
+        .values({ eventId, visitorId: userId, amount: amount ?? 0, receipted: receipted ?? 0 })
+        .onConflictDoUpdate({ target: [eventFees.eventId, eventFees.visitorId], set: { amount, receipted } })
+        .returning({ amount: eventFees.amount, receipted: eventFees.receipted });
+    return fee;
+}
+
+
+/**
  * 当日受付の状況を取得する。
  *
  * @param groupId - グループID
@@ -76,31 +177,25 @@ const receptionUpdateSchema = z.object({
  */
 export async function getReceptionData(groupId: string, eventId: string): Promise<ReceptionData> {
     await requireEventManager(groupId, eventId);
-    const prisma = await getPrismaClient();
-    const event = await prisma.event.findUniqueOrThrow({
-        where: { id: eventId },
-        select: {
-            name: true,
-            place: true,
-            startsAt: true,
-            endsAt: true,
+    const database = await getDatabase();
+    const event = await database.query.events.findFirst({
+        where: eq(events.id, eventId),
+        columns: { name: true, place: true, startsAt: true, endsAt: true },
+        with: {
             attendances: {
-                select: {
-                    attendance: true,
-                    comment: true,
-                    updatedAt: true,
-                    user: { select: { id: true, name: true, email: true } },
-                },
-                orderBy: { createdAt: 'asc' },
+                columns: { attendance: true, comment: true, updatedAt: true },
+                with: { user: { columns: { id: true, name: true, email: true } } },
+                orderBy: [asc(attendances.createdAt)],
             },
             receptions: {
-                select: { visitorId: true, isRecepted: true, updatedAt: true },
+                columns: { visitorId: true, isRecepted: true, updatedAt: true },
             },
             feeReceipts: {
-                select: { visitorId: true, amount: true, receipted: true },
+                columns: { visitorId: true, amount: true, receipted: true },
             },
         },
     });
+    if (!event) throw new Error('Event not found');
 
     const receptionMap = new Map(event.receptions.map((reception) => [reception.visitorId, reception] as const));
     const feeMap = new Map(event.feeReceipts.map((fee) => [fee.visitorId, fee] as const));
@@ -169,45 +264,22 @@ export async function updateReception(
     if (!parsed.success) return failure('更新内容が正しくありません');
     const { userId, isRecepted, receipted, amount } = parsed.data;
 
-    const prisma = await getPrismaClient();
+    const database = await getDatabase();
     const transporter = await getMailTransporter();
-    return await prisma.$transaction(async (tx) => {
-        const event = await tx.event.findUniqueOrThrow({ where: { id: eventId }, select: { name: true } });
+    return await database.transaction(async (tx) => {
+        const [event] = await tx.select({ name: events.name }).from(events).where(eq(events.id, eventId));
+        if (!event) throw new Error('Event not found');
 
-        const attendance = await tx.attendance.findUnique({
-            where: { eventId_userId: { eventId, userId } },
-            select: {
-                attendance: true,
-                comment: true,
-                updatedAt: true,
-                user: { select: { id: true, name: true, email: true } },
-            },
-        });
+        const attendance = await findAttendance(tx, eventId, userId);
         if (!attendance) return failure('参加者が見つかりません');
 
         const reception = isRecepted === undefined
-            ? await tx.reception.findUnique({
-                where: { eventId_visitorId: { eventId, visitorId: userId } },
-                select: { isRecepted: true, updatedAt: true },
-            })
-            : await tx.reception.upsert({
-                where: { eventId_visitorId: { eventId, visitorId: userId } },
-                create: { eventId, visitorId: userId, isRecepted },
-                update: { isRecepted },
-                select: { isRecepted: true, updatedAt: true },
-            });
+            ? await findReception(tx, eventId, userId)
+            : await upsertReception(tx, eventId, userId, isRecepted);
 
         const fee = (receipted !== undefined || amount !== undefined)
-            ? await tx.eventFee.upsert({
-                where: { eventId_visitorId: { eventId, visitorId: userId } },
-                create: { eventId, visitorId: userId, amount: amount ?? 0, receipted: receipted ?? 0 },
-                update: { amount, receipted },
-                select: { amount: true, receipted: true },
-            })
-            : await tx.eventFee.findUnique({
-                where: { eventId_visitorId: { eventId, visitorId: userId } },
-                select: { amount: true, receipted: true },
-            });
+            ? await upsertFee(tx, eventId, userId, { amount, receipted })
+            : await findFee(tx, eventId, userId);
 
         if (typeof receipted === 'number' && receipted > 0 && attendance.user.email && event.name) {
             const receiptAtText = new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' });
@@ -264,34 +336,15 @@ export async function checkinByCode(groupId: string, eventId: string, code: stri
     const userId = await verifyReceptionCode(eventId, parsed.data);
     if (!userId) return failure('このイベントの受付用QRコードではありません');
 
-    const prisma = await getPrismaClient();
-    const attendance = await prisma.attendance.findUnique({
-        where: { eventId_userId: { eventId, userId } },
-        select: {
-            attendance: true,
-            comment: true,
-            updatedAt: true,
-            user: { select: { id: true, name: true, email: true } },
-        },
-    });
+    const database = await getDatabase();
+    const attendance = await findAttendance(database, eventId, userId);
     if (!attendance) return failure('参加者が見つかりません');
 
-    const before = await prisma.reception.findUnique({
-        where: { eventId_visitorId: { eventId, visitorId: userId } },
-        select: { isRecepted: true, updatedAt: true },
-    });
+    const before = await findReception(database, eventId, userId);
     const reception = before?.isRecepted
         ? before
-        : await prisma.reception.upsert({
-            where: { eventId_visitorId: { eventId, visitorId: userId } },
-            create: { eventId, visitorId: userId, isRecepted: true },
-            update: { isRecepted: true },
-            select: { isRecepted: true, updatedAt: true },
-        });
-    const fee = await prisma.eventFee.findUnique({
-        where: { eventId_visitorId: { eventId, visitorId: userId } },
-        select: { amount: true, receipted: true },
-    });
+        : await upsertReception(database, eventId, userId, true);
+    const fee = await findFee(database, eventId, userId);
 
     return success<CheckinResult>({
         alreadyCheckedIn: Boolean(before?.isRecepted),

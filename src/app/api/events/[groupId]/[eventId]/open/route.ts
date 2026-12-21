@@ -4,7 +4,10 @@
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 
-import { getPrismaClient } from '@/lib/prisma';
+import { eq } from 'drizzle-orm';
+
+import { attendances } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 
 import type { NextRequest } from 'next/server';
 
@@ -34,11 +37,8 @@ export async function GET(request: NextRequest) {
 
     if (token) {
         try {
-            const prisma = await getPrismaClient();
-            await prisma.attendance.updateMany({
-                where: { secret: token },
-                data: { isMailOpened: true },
-            });
+            const database = await getDatabase();
+            await database.update(attendances).set({ isMailOpened: true }).where(eq(attendances.secret, token));
         } catch (e) {
             console.error('Failed to record mail open', e);
         }

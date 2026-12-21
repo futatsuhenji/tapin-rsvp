@@ -3,10 +3,12 @@
 
 'use server';
 
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { AttendanceType } from '@/generated/prisma/enums';
-import { getPrismaClient } from '@/lib/prisma';
+import { AttendanceType } from '@/db/enums';
+import { attendanceHistories, attendances, eventFees, events, users } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { buildAttendanceLink } from '@/utils/attendance';
 import { parseCsv, resolveColumnIndex } from '@/utils/csv';
@@ -113,10 +115,10 @@ const emailSchema = z.email();
  */
 export async function getManageData(groupId: string, eventId: string): Promise<ManageData> {
     await requireEventManager(groupId, eventId);
-    const prisma = await getPrismaClient();
-    const event = await prisma.event.findUniqueOrThrow({
-        where: { id: eventId },
-        select: {
+    const database = await getDatabase();
+    const event = await database.query.events.findFirst({
+        where: eq(events.id, eventId),
+        columns: {
             name: true,
             description: true,
             place: true,
@@ -124,21 +126,24 @@ export async function getManageData(groupId: string, eventId: string): Promise<M
             startsAt: true,
             endsAt: true,
             registrationEndsAt: true,
-            eventMail: { select: { updatedAt: true } },
+        },
+        with: {
+            eventMail: { columns: { updatedAt: true } },
             attendances: {
-                select: {
+                columns: {
                     attendance: true,
                     comment: true,
                     updatedAt: true,
                     isMailOpened: true,
                     deliveryFailedAt: true,
                     deliveryError: true,
-                    user: { select: { id: true, name: true, email: true } },
                 },
-                orderBy: { updatedAt: 'desc' },
+                with: { user: { columns: { id: true, name: true, email: true } } },
+                orderBy: [desc(attendances.updatedAt)],
             },
         },
     });
+    if (!event) throw new Error('Event not found');
 
     const counts: ManageData['attendance'] = {
         total: event.attendances.length,
@@ -218,14 +223,16 @@ function deriveStandardAmount(amounts: Array<number | null>): number | null {
 
 
 async function buildFeeData(eventId: string): Promise<FeeData> {
-    const prisma = await getPrismaClient();
-    const event = await prisma.event.findUniqueOrThrow({
-        where: { id: eventId },
-        select: {
-            attendances: { select: { userId: true } },
-            feeReceipts: { select: { visitorId: true, amount: true, receipted: true } },
+    const database = await getDatabase();
+    const event = await database.query.events.findFirst({
+        where: eq(events.id, eventId),
+        columns: {},
+        with: {
+            attendances: { columns: { userId: true } },
+            feeReceipts: { columns: { visitorId: true, amount: true, receipted: true } },
         },
     });
+    if (!event) throw new Error('Event not found');
 
     const feeMap = new Map(event.feeReceipts.map((fee) => [fee.visitorId, fee] as const));
     const fees = event.attendances.map(({ userId }) => feeMap.get(userId));
@@ -269,21 +276,26 @@ export async function applyStandardFee(groupId: string, eventId: string, amount:
     const parsed = z.number().int().nonnegative().safeParse(amount);
     if (!parsed.success) return failure('0以上の数値を入力してください');
 
-    const prisma = await getPrismaClient();
-    await prisma.$transaction(async (tx) => {
-        const attendees = await tx.attendance.findMany({ where: { eventId }, select: { userId: true } });
+    const database = await getDatabase();
+    await database.transaction(async (tx) => {
+        const attendees = await tx
+            .select({ userId: attendances.userId })
+            .from(attendances)
+            .where(eq(attendances.eventId, eventId));
+        if (attendees.length === 0) return;
 
-        for (const attendee of attendees) {
-            const where = { eventId_visitorId: { eventId, visitorId: attendee.userId } };
-            const existing = await tx.eventFee.findUnique({ where, select: { receipted: true } });
-            const receipted = existing ? Math.min(existing.receipted, parsed.data) : 0;
-
-            await tx.eventFee.upsert({
-                where,
-                create: { eventId, visitorId: attendee.userId, amount: parsed.data, receipted },
-                update: { amount: parsed.data, receipted },
+        // 徴収済みの金額は、新しい会費を上限とする
+        await tx.insert(eventFees)
+            .values(attendees.map((attendee) => ({
+                eventId,
+                visitorId: attendee.userId,
+                amount: parsed.data,
+                receipted: 0,
+            })))
+            .onConflictDoUpdate({
+                target: [eventFees.eventId, eventFees.visitorId],
+                set: { amount: parsed.data, receipted: sql`least(${eventFees.receipted}, ${parsed.data})` },
             });
-        }
     });
 
     return success(await buildFeeData(eventId));
@@ -309,25 +321,24 @@ export async function addMember(
     const parsed = z.object({ email: z.email(), name: z.string().min(1).optional() }).safeParse({ email, name });
     if (!parsed.success) return failure('メールアドレスが正しくありません');
 
-    const prisma = await getPrismaClient();
-    return await prisma.$transaction(async (tx) => {
-        const event = await tx.event.findUniqueOrThrow({ where: { id: eventId }, select: { registrationEndsAt: true } });
+    const database = await getDatabase();
+    return await database.transaction(async (tx) => {
+        const [event] = await tx
+            .select({ registrationEndsAt: events.registrationEndsAt })
+            .from(events)
+            .where(eq(events.id, eventId));
+        if (!event) throw new Error('Event not found');
         if (event.registrationEndsAt && event.registrationEndsAt < new Date()) {
             return failure('回答期限を過ぎています');
         }
 
-        const user = await tx.user.upsert({
-            where: { email: parsed.data.email },
-            update: {},
-            create: { email: parsed.data.email, name: parsed.data.name ?? parsed.data.email },
-            select: { id: true },
-        });
+        // 既存のユーザーは変更しない（RETURNINGで既存の行を返すため、更新日時も含めて元の値のまま更新する）
+        const [user] = await tx.insert(users)
+            .values({ email: parsed.data.email, name: parsed.data.name ?? parsed.data.email })
+            .onConflictDoUpdate({ target: users.email, set: { updatedAt: sql`${users.updatedAt}` } })
+            .returning({ id: users.id });
 
-        await tx.attendance.upsert({
-            where: { eventId_userId: { eventId, userId: user.id } },
-            create: { eventId, userId: user.id },
-            update: {},
-        });
+        await tx.insert(attendances).values({ eventId, userId: user.id }).onConflictDoNothing();
 
         return success(user.id);
     });
@@ -343,9 +354,11 @@ export async function addMember(
  */
 export async function removeMember(groupId: string, eventId: string, userId: string): Promise<ActionResult> {
     await requireEventManager(groupId, eventId);
-    const prisma = await getPrismaClient();
-    const result = await prisma.attendance.deleteMany({ where: { eventId, userId } });
-    if (result.count === 0) return failure('参加者が見つかりません');
+    const database = await getDatabase();
+    const deleted = await database.delete(attendances)
+        .where(and(eq(attendances.eventId, eventId), eq(attendances.userId, userId)))
+        .returning({ userId: attendances.userId });
+    if (deleted.length === 0) return failure('参加者が見つかりません');
     return success();
 }
 
@@ -435,17 +448,15 @@ export async function importMembers(groupId: string, eventId: string, form: Form
     if (!parsed.ok) return parsed;
     const { rows: parsedRows, dataRows, skipped } = parsed.data;
 
-    const prisma = await getPrismaClient();
+    const database = await getDatabase();
     const origin = process.env.NEXT_PUBLIC_APP_URL!;
 
-    const event = await prisma.event.findUniqueOrThrow({
-        where: { id: eventId },
-        select: {
-            registrationEndsAt: true,
-            allowVisitorListSharing: true,
-            eventMail: { select: { title: true, content: true } },
-        },
+    const event = await database.query.events.findFirst({
+        where: eq(events.id, eventId),
+        columns: { registrationEndsAt: true, allowVisitorListSharing: true },
+        with: { eventMail: { columns: { title: true, content: true } } },
     });
+    if (!event) throw new Error('Event not found');
     if (event.registrationEndsAt && event.registrationEndsAt < new Date()) {
         return failure('回答期限を過ぎています');
     }
@@ -453,20 +464,22 @@ export async function importMembers(groupId: string, eventId: string, form: Form
     const sharingNotice = getVisitorListSharingNotice(event.allowVisitorListSharing);
 
     const mailSent = event.eventMail
-        ? (await prisma.attendance.count({ where: { eventId, attendance: { not: null } } })) > 0
+        ? (await database.$count(attendances, and(eq(attendances.eventId, eventId), isNotNull(attendances.attendance)))) > 0
         : false;
 
     // 参加者の登録のみをトランザクションで行い、メール送信はコミット後に行う
-    const registration = await prisma.$transaction(async (tx) => {
-        const existingUsers = await tx.user.findMany({
-            where: { email: { in: parsedRows.map((row) => row.email) } },
-            select: { id: true, email: true, name: true },
-        });
+    const registration = await database.transaction(async (tx) => {
+        const existingUsers = await tx
+            .select({ id: users.id, email: users.email, name: users.name })
+            .from(users)
+            .where(inArray(users.email, parsedRows.map((row) => row.email)));
         const userByEmail = new Map(existingUsers.map((user) => [user.email.toLowerCase(), user]));
-        const existingAttendances = await tx.attendance.findMany({
-            where: { eventId, userId: { in: existingUsers.map((user) => user.id) } },
-            select: { userId: true, secret: true, attendance: true },
-        });
+        const existingAttendances = existingUsers.length > 0
+            ? await tx
+                .select({ userId: attendances.userId, secret: attendances.secret, attendance: attendances.attendance })
+                .from(attendances)
+                .where(and(eq(attendances.eventId, eventId), inArray(attendances.userId, existingUsers.map((user) => user.id))))
+            : [];
         const attendanceByUserId = new Map(existingAttendances.map((attendance) => [attendance.userId, attendance]));
 
         let createdUsers = 0;
@@ -476,20 +489,18 @@ export async function importMembers(groupId: string, eventId: string, form: Form
         for (const row of parsedRows) {
             let user = userByEmail.get(row.email.toLowerCase());
             if (!user) {
-                user = await tx.user.create({
-                    data: { email: row.email, name: row.name ?? row.email },
-                    select: { id: true, email: true, name: true },
-                });
+                [user] = await tx.insert(users)
+                    .values({ email: row.email, name: row.name ?? row.email })
+                    .returning({ id: users.id, email: users.email, name: users.name });
                 userByEmail.set(row.email.toLowerCase(), user);
                 createdUsers += 1;
             }
 
             let attendance = attendanceByUserId.get(user.id);
             if (!attendance) {
-                attendance = await tx.attendance.create({
-                    data: { eventId, userId: user.id },
-                    select: { userId: true, secret: true, attendance: true },
-                });
+                [attendance] = await tx.insert(attendances)
+                    .values({ eventId, userId: user.id })
+                    .returning({ userId: attendances.userId, secret: attendances.secret, attendance: attendances.attendance });
                 attendanceByUserId.set(user.id, attendance);
                 createdAttendances += 1;
             }
@@ -537,14 +548,17 @@ export async function importMembers(groupId: string, eventId: string, form: Form
             };
         });
 
-        const sender = await getEventMailSender(prisma, eventId);
+        const sender = await getEventMailSender(database, eventId);
         const result = await sendMails(sender, jobs).finally(() => sender.close());
 
         if (result.sent.length > 0) {
-            await prisma.attendance.updateMany({
-                where: { eventId, userId: { in: result.sent }, attendance: null },
-                data: { attendance: AttendanceType.UNANSWERED },
-            });
+            await database.update(attendances)
+                .set({ attendance: AttendanceType.UNANSWERED })
+                .where(and(
+                    eq(attendances.eventId, eventId),
+                    inArray(attendances.userId, result.sent),
+                    isNull(attendances.attendance),
+                ));
         }
         mailed = result.sent.length;
         mailFailed = result.failed.length;
@@ -589,11 +603,16 @@ export async function getAttendanceHistory(
     userId: string,
 ): Promise<AttendanceHistoryItem[]> {
     await requireEventManager(groupId, eventId);
-    const prisma = await getPrismaClient();
-    const histories = await prisma.attendanceHistory.findMany({
-        where: { eventId, userId },
-        select: { attendance: true, comment: true, source: true, createdAt: true },
-        orderBy: { createdAt: 'desc' },
-    });
+    const database = await getDatabase();
+    const histories = await database
+        .select({
+            attendance: attendanceHistories.attendance,
+            comment: attendanceHistories.comment,
+            source: attendanceHistories.source,
+            createdAt: attendanceHistories.createdAt,
+        })
+        .from(attendanceHistories)
+        .where(and(eq(attendanceHistories.eventId, eventId), eq(attendanceHistories.userId, userId)))
+        .orderBy(desc(attendanceHistories.createdAt));
     return histories.map((history) => ({ ...history, createdAt: history.createdAt.toISOString() }));
 }
