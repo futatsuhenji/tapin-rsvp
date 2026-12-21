@@ -2,65 +2,92 @@
 // SPDX-FileCopyrightText: 2026 Yu Yokoyama <25w6105e@shinshu-u.ac.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import cuid from 'cuid';
 import { NextResponse } from 'next/server';
 
 import { AttendanceType } from '@/generated/prisma/enums';
 import { getPrismaClient } from '@/lib/prisma';
+import { buildAttendanceAuthUrl, buildAttendanceRespondPath } from '@/utils/attendance';
+import { getAttendanceTokenFromCookieStore, getJwtFromCookieStore } from '@/utils/auth';
 import { sendAttendanceConfirmationMail } from '@/utils/mail';
 
 import type { NextRequest } from 'next/server';
 
 
+function redirectTo(path: string): NextResponse {
+    return NextResponse.redirect(new URL(path, process.env.NEXT_PUBLIC_APP_URL!), 302);
+}
+
+
 // メール内の「出席/欠席」ボタンから開かれるため、Server ActionではなくRoute Handlerとして提供する。
+// ボタンのリンク先は認証URL（/api/auth/attendance）で、そこで発行された出欠登録用トークンで本人を確認する。
 export async function GET(
     request: NextRequest,
     { params }: { params: Promise<{ groupId: string; eventId: string; decision: string }> },
 ) {
-    const { decision } = await params;
-    const token = request.nextUrl.searchParams.get('token');
+    const { groupId, eventId, decision } = await params;
 
-    if (!token) return NextResponse.json({ message: 'token is required' }, { status: 400 });
     if (decision !== 'attend' && decision !== 'absence') {
         return NextResponse.json({ message: 'invalid decision' }, { status: 400 });
     }
 
+    // 旧形式のリンク（トークンを直接含むURL）で送信済みのメールにも対応するため、認証URLを経由させる
+    const legacyToken = request.nextUrl.searchParams.get('token');
+    if (legacyToken) {
+        return NextResponse.redirect(buildAttendanceAuthUrl({
+            origin: process.env.NEXT_PUBLIC_APP_URL!,
+            token: legacyToken,
+            redirectPath: buildAttendanceRespondPath({ groupId, eventId, action: decision }),
+        }), 302);
+    }
+
+    const eventPage = `/event/${groupId}/${eventId}`;
+
+    // メールのリンクから明示的に指定された参加者を優先し、なければログイン中のユーザーとする
+    const attendanceToken = await getAttendanceTokenFromCookieStore(eventId);
+    const session = attendanceToken ? null : await getJwtFromCookieStore();
+    const userId = attendanceToken?.user.id ?? session?.user.id;
+    if (!userId) return redirectTo(eventPage);
+
     const prisma = await getPrismaClient();
-    const attendance = await prisma.attendance.findFirst({
-        where: { secret: token },
+    const attendance = await prisma.attendance.findUnique({
+        where: { eventId_userId: { eventId, userId } },
         include: {
             event: true,
             user: { select: { email: true, name: true } },
         },
     });
+    if (!attendance || attendance.event.groupId !== groupId) {
+        return NextResponse.json({ message: 'Attendance not found' }, { status: 404 });
+    }
 
-    if (!attendance) return NextResponse.json({ message: 'Token not found' }, { status: 404 });
+    if (attendance.event.registrationEndsAt && attendance.event.registrationEndsAt < new Date()) {
+        return redirectTo(`${eventPage}/response?decision=closed`);
+    }
 
-    // トークンの再生成
-    const newSecret = cuid();
     const newAttendance = decision === 'attend' ? AttendanceType.PRESENCE : AttendanceType.ABSENCE;
-
+    // リンクは繰り返し使用できるため、トークン（secret）は再生成しない
     await prisma.attendance.update({
-        where: { eventId_userId: { eventId: attendance.eventId, userId: attendance.userId } },
+        where: { eventId_userId: { eventId, userId } },
         data: {
             attendance: newAttendance,
             isMailOpened: true,
-            secret: newSecret,
         },
     });
 
-    // 新しいトークンで完了メールを送信
-    await sendAttendanceConfirmationMail({
-        to: attendance.user.email,
-        userName: attendance.user.name,
-        eventName: attendance.event.name,
-        attendance: newAttendance,
-        groupId: attendance.event.groupId,
-        eventId: attendance.eventId,
-        token: newSecret,
-    });
+    try {
+        await sendAttendanceConfirmationMail({
+            to: attendance.user.email,
+            userName: attendance.user.name,
+            eventName: attendance.event.name,
+            attendance: newAttendance,
+            groupId,
+            eventId,
+            token: attendance.secret,
+        });
+    } catch (e) {
+        // 回答自体は保存済みのため、確認メールの送信に失敗しても回答完了ページを表示する
+        console.error('Failed to send attendance confirmation mail', e);
+    }
 
-    const origin = process.env.NEXT_PUBLIC_APP_URL!;
-    const redirectUrl = `${origin}/event/${attendance.event.groupId}/${attendance.eventId}/response?decision=${decision}`;
-    return NextResponse.redirect(redirectUrl, 302);
+    return redirectTo(`${eventPage}/response?decision=${decision}`);
 }

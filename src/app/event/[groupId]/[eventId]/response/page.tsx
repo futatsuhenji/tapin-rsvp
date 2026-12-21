@@ -11,6 +11,7 @@ import { getResponseEventInfo } from './actions';
 const messages: Record<string, { title: string; detail: string }> = {
     attend: { title: '参加を受け付けました', detail: 'ご回答ありがとうございます。' },
     absence: { title: '不参加を受け付けました', detail: 'ご回答ありがとうございます。' },
+    closed: { title: '回答期限を過ぎています', detail: '回答期限を過ぎているため、出欠の回答を受け付けられませんでした。' },
 };
 
 type EventInfo = {
@@ -95,6 +96,15 @@ export default function AttendanceResponsePage() {
                         rel="noreferrer"
                     >
                         Google カレンダーに追加
+                    </a>
+                )}
+
+                {decision !== 'closed' && groupId && eventId && (
+                    <a
+                        className="mt-6 ml-0 inline-flex items-center text-sm text-blue-600 hover:underline sm:ml-4"
+                        href={`/event/${groupId}/${eventId}`}
+                    >
+                        回答内容の確認・コメントの入力はこちら
                     </a>
                 )}
 

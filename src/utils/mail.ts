@@ -3,6 +3,7 @@
 
 import { getMailTransporter } from '@/lib/nodemailer';
 import { AttendanceType } from '@/generated/prisma/enums';
+import { buildAttendanceLink, buildEventPageLink } from '@/utils/attendance';
 import { getEnvironmentValueOrThrow } from '@/utils/environ';
 
 const attendanceLabel: Record<string, string> = {
@@ -33,9 +34,9 @@ export const sendAttendanceConfirmationMail = async ({
     const statusText = attendanceLabel[attendance] || '未回答';
     const origin = process.env.NEXT_PUBLIC_APP_URL!;
 
-    const attendUrl = `${origin}/api/events/${groupId}/${eventId}/respond/attend?token=${token}`;
-    const absenceUrl = `${origin}/api/events/${groupId}/${eventId}/respond/absence?token=${token}`;
-    const editUrl = `${origin}/event/${groupId}/${eventId}?token=${token}`;
+    const attendUrl = buildAttendanceLink({ origin, groupId, eventId, token, action: 'attend' });
+    const absenceUrl = buildAttendanceLink({ origin, groupId, eventId, token, action: 'absence' });
+    const editUrl = buildEventPageLink({ origin, groupId, eventId, token });
 
     await transporter.sendMail({
         from: `"Tap'n出欠" <${await getEnvironmentValueOrThrow('SMTP_USER')}>`,

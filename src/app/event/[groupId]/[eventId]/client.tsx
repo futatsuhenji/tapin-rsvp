@@ -28,6 +28,8 @@ export type AttendancePayload = {
     status: AttendanceStatus;
     comment: string | null;
     updatedAt: string;
+    /** 回答控えのメールを送信したか（メールのリンクから回答した場合のみ） */
+    confirmationMailSent?: boolean;
 };
 
 export type ManageInfo = {
@@ -61,12 +63,14 @@ export default function EventParticipantPage({
     initialAttendance,
     initialManageInfo,
     onAttendanceSave,
+    showReceptionCode,
 }: {
     groupId: string;
     eventId: string;
     initialEvent: EventPayload;
     initialAttendance: AttendancePayload | null;
     initialManageInfo: ManageInfo;
+    showReceptionCode: boolean;
     onAttendanceSave: (groupId: string, eventId: string, status: AttendanceStatus, comment: string) => Promise<AttendancePayload | null>;
 }) {
     const [event] = useState<EventPayload>(initialEvent);
@@ -97,7 +101,7 @@ export default function EventParticipantPage({
             setAttendance(updated);
             setSelection(updated.status);
             setComment(updated.comment ?? '');
-            setSaveMessage('出欠を保存しました');
+            setSaveMessage(updated.confirmationMailSent ? '出欠を保存し、回答控えのメールを送信しました' : '出欠を保存しました');
         } catch (e) {
             console.error(e);
             setSaveMessage('更新に失敗しました');
@@ -207,8 +211,8 @@ export default function EventParticipantPage({
                     </div>
                 </section>
 
-                {/* ログイン中の参加者のみ */}
-                {attendance && attendance.status !== 'ABSENCE' && (
+                {/* ログイン中の参加者のみ（出欠登録用トークンでは表示しない） */}
+                {showReceptionCode && attendance && attendance.status !== 'ABSENCE' && (
                     <section className="mt-6 rounded-lg bg-white p-6 shadow-sm border border-gray-100">
                         <h2 className="text-lg font-semibold text-gray-900">受付用QRコード</h2>
                         <p className="mt-1 text-sm text-gray-600">当日の受付でこのQRコードを提示してください。</p>
