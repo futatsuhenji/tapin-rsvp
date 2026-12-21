@@ -9,6 +9,7 @@ import { useParams } from 'next/navigation';
 
 import { getReceptionData, updateReception } from './actions';
 import type { Attendee, AttendanceStatus, ReceptionData } from './actions';
+import QrCheckinPanel from './_components/qrCheckinPanel';
 
 type FetchState = 'idle' | 'loading' | 'error';
 
@@ -277,6 +278,13 @@ export default function ReceptionManagePage() {
                     <StatCard label="徴収済み" value={`${data.fee.totalPaid.toLocaleString()} 円`} description="受領が記録された金額" tone="success" />
                     <StatCard label="未収" value={`${data.fee.remaining.toLocaleString()} 円`} description="残り徴収予定" tone="warn" />
                 </section>
+
+                <QrCheckinPanel
+                    groupId={groupId}
+                    eventId={eventId}
+                    onCheckedIn={updateAttendee}
+                    onRequestFullPayment={handleFullPayment}
+                />
 
                 <section className="mt-6 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
                     <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
