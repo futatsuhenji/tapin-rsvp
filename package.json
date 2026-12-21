@@ -39,7 +39,6 @@
     "prisma:migrate:dev": "prisma migrate dev"
   },
   "dependencies": {
-    "@hono/zod-validator": "^0.7.6",
     "@next/third-parties": "^16.1.6",
     "@prisma/adapter-pg": "^7.5.0",
     "@prisma/client": "^7.5.0",
@@ -61,7 +60,6 @@
     "cuid": "^2.1.8",
     "dompurify": "^3.3.3",
     "dropdown-menu": "^0.1.1",
-    "hono": "^4.12.7",
     "init": "^0.1.2",
     "isomorphic-dompurify": "^2.36.0",
     "jose": "^6.2.1",

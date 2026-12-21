@@ -3,18 +3,20 @@
 
 import 'server-only';
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
-import { getCookie } from 'hono/cookie';
-import { sha256 } from 'hono/utils/crypto';
 import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 
 import { getRedisClient } from '@/lib/redis';
 import { getEnvironmentValueOrThrow } from '@/utils/environ';
 
-import type { Context } from 'hono';
-import type { JWTPayload } from 'hono/utils/jwt/types';
+import type { JWTPayload } from 'jose';
+
+
+function sha256(text: string): string {
+    return createHash('sha256').update(text).digest('hex');
+}
 
 
 /**
@@ -26,7 +28,7 @@ import type { JWTPayload } from 'hono/utils/jwt/types';
 export async function getEmailVerificationToken(email: string): Promise<string> {
     const token = randomUUID();
     const redis = await getRedisClient();
-    await redis.set(`email-verification:${await sha256(token)}`, email, { expiration: { type: 'EX', value: 60 * 5 } });
+    await redis.set(`email-verification:${sha256(token)}`, email, { expiration: { type: 'EX', value: 60 * 5 } });
     return token;
 }
 
@@ -46,7 +48,7 @@ export async function validateEmailVerificationToken(token: string): Promise<str
         return val
     `;
     const redis = await getRedisClient();
-    const result = await redis.eval(lua, { keys: [`email-verification:${await sha256(token)}`] });
+    const result = await redis.eval(lua, { keys: [`email-verification:${sha256(token)}`] });
     if (typeof result === 'string') {
         return result;
     } else {
@@ -107,28 +109,6 @@ export async function verifyJwt(token: string): Promise<JwtPayload> {
     const secret = new TextEncoder().encode(await getEnvironmentValueOrThrow('JWT_SECRET'));
     const { payload } = await jwtVerify(token, secret);
     return payload as unknown as JwtPayload;
-}
-
-
-/**
- * HonoコンテキストからJWTペイロードを取得する。
- *
- * @param c - Honoコンテキスト
- * @returns JWTペイロード、またはnull（JWTが存在しないか検証に失敗した場合）
- */
-export async function getJwtFromContext(c: Context): Promise<JwtPayload | null> {
-    const token = getCookie(c, 'auth_token');
-    if (token) {
-        try {
-            const payload = await verifyJwt(token);
-            return payload;
-        } catch (e) {
-            console.error('JWT verification failed:', e);
-            return null;
-        }
-    } else {
-        return null;
-    }
 }
 
 
