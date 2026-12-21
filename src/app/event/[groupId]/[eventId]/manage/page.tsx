@@ -463,9 +463,21 @@ export default function EventManagePage() {
             </section>
 
             <section id="participants" className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-lg font-semibold text-gray-900">参加者リスト</h2>
-                    <p className="text-sm text-gray-500">最新の出欠状況を表示しています</p>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <p className="text-sm text-gray-500">最新の出欠状況を表示しています</p>
+                        <a
+                            href={`/api/events/${groupId}/${eventId}/manage/members/export`}
+                            download
+                            className={[
+                                'rounded-md border border-gray-200 bg-white px-3 py-2',
+                                'text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300',
+                            ].join(' ')}
+                        >
+                            CSVエクスポート
+                        </a>
+                    </div>
                 </div>
                 <div
                     className={[
