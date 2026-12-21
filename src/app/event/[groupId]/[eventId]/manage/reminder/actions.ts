@@ -178,37 +178,41 @@ export async function sendReminder(
 
     let sent = 0;
     let failed = 0;
-    for (const target of targets) {
-        const link = (action: 'attend' | 'absence') =>
-            buildAttendanceLink({ origin, groupId, eventId, token: target.secret, action });
-        const text = buildReminderText({
-            userName: target.user.name,
-            eventName: event.name,
-            schedule,
-            place: event.place,
-            deadline,
-            message: parsed.data || undefined,
-        });
-        // 招待メールと同様に、開封確認を兼ねてロゴ画像を表示する
-        const trackingImage = [
-            `<img src="${origin}/api/events/${groupId}/${eventId}/open?token=${target.secret}"`,
-            'alt="Tap\'n logo" style="display:block;margin:24px auto 0;width:160px;height:auto;" />',
-        ].join(' ');
-        const html = DefaultMailHtml(textToHtml(text), link('attend'), link('absence'));
-
-        try {
-            await sender.transporter.sendMail({
-                from: sender.from,
-                to: target.user.email,
-                subject,
-                html: `<!DOCTYPE html><html lang="ja"><body>${html}${trackingImage}</body></html>`,
-                text: `${text}\n\n出席: ${link('attend')}\n欠席: ${link('absence')}`,
+    try {
+        for (const target of targets) {
+            const link = (action: 'attend' | 'absence') =>
+                buildAttendanceLink({ origin, groupId, eventId, token: target.secret, action });
+            const text = buildReminderText({
+                userName: target.user.name,
+                eventName: event.name,
+                schedule,
+                place: event.place,
+                deadline,
+                message: parsed.data || undefined,
             });
-            sent += 1;
-        } catch (e) {
-            console.error(`Failed to send reminder to ${target.user.email}:`, e);
-            failed += 1;
+            // 招待メールと同様に、開封確認を兼ねてロゴ画像を表示する
+            const trackingImage = [
+                `<img src="${origin}/api/events/${groupId}/${eventId}/open?token=${target.secret}"`,
+                'alt="Tap\'n logo" style="display:block;margin:24px auto 0;width:160px;height:auto;" />',
+            ].join(' ');
+            const html = DefaultMailHtml(textToHtml(text), link('attend'), link('absence'));
+
+            try {
+                await sender.transporter.sendMail({
+                    from: sender.from,
+                    to: target.user.email,
+                    subject,
+                    html: `<!DOCTYPE html><html lang="ja"><body>${html}${trackingImage}</body></html>`,
+                    text: `${text}\n\n出席: ${link('attend')}\n欠席: ${link('absence')}`,
+                });
+                sent += 1;
+            } catch (e) {
+                console.error(`Failed to send reminder to ${target.user.email}:`, e);
+                failed += 1;
+            }
         }
+    } finally {
+        sender.close();
     }
 
     if (sent === 0) return failure('リマインドの送信に失敗しました');
