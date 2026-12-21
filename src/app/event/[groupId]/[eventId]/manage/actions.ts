@@ -24,6 +24,7 @@ export type Attendee = {
     name: string;
     email: string;
     status: AttendanceStatus;
+    isMailOpened: boolean;
     comment: string | null;
     updatedAt: string;
 };
@@ -54,6 +55,8 @@ export type ManageData = {
         partial: number;
         absence: number;
         unanswered: number;
+        /** 未回答のうち招待メールを開封済みの人数（`unanswered` の内数） */
+        opened: number;
     };
     attendees: Attendee[];
 };
@@ -132,6 +135,7 @@ export async function getManageData(groupId: string, eventId: string): Promise<M
         partial: 0,
         absence: 0,
         unanswered: 0,
+        opened: 0,
     };
 
     const attendees = event.attendances.map((attendance): Attendee => {
@@ -139,11 +143,15 @@ export async function getManageData(groupId: string, eventId: string): Promise<M
         if (status === AttendanceType.PRESENCE) counts.presence += 1;
         if (status === AttendanceType.PRESENCE_PARTIALLY) counts.partial += 1;
         if (status === AttendanceType.ABSENCE) counts.absence += 1;
-        if (status === AttendanceType.UNANSWERED) counts.unanswered += 1;
+        if (status === AttendanceType.UNANSWERED) {
+            counts.unanswered += 1;
+            if (attendance.isMailOpened) counts.opened += 1;
+        }
 
         return {
             ...attendance.user,
             status,
+            isMailOpened: attendance.isMailOpened,
             comment: attendance.comment,
             updatedAt: attendance.updatedAt.toISOString(),
         };

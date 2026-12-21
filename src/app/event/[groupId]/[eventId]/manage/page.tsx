@@ -15,12 +15,15 @@ import {
     importMembers,
     removeMember,
 } from './actions';
-import type { AttendanceStatus, FeeData, ImportSummary, ManageData } from './actions';
+import type { AttendanceStatus, Attendee, FeeData, ImportSummary, ManageData } from './actions';
 import { EventPhaseNavigator, PhaseGuide } from './_components/eventPhaseView';
 import { sendInvitation } from './invitation/actions';
 import { getEventPhase } from '@/utils/eventPhase';
 
 import type { EventPhase } from '@/utils/eventPhase';
+
+/** 画面表示用のステータス（未回答のうち招待メールを開封済みのものを `OPENED` とする） */
+type DisplayStatus = AttendanceStatus | 'OPENED';
 
 type FetchState = 'idle' | 'loading' | 'error';
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
@@ -72,10 +75,17 @@ function formatPercent(value: number): string {
     return `${(normalized * 100).toFixed(1)}%`;
 }
 
-function badgeColor(status: AttendanceStatus): string {
+function toDisplayStatus(attendee: Pick<Attendee, 'status' | 'isMailOpened'>): DisplayStatus {
+    return attendee.status === 'UNANSWERED' && attendee.isMailOpened ? 'OPENED' : attendee.status;
+}
+
+function badgeColor(status: DisplayStatus): string {
     switch (status) {
         case 'PRESENCE': {
             return 'bg-green-100 text-green-800 border-green-200';
+        }
+        case 'OPENED': {
+            return 'bg-sky-100 text-sky-800 border-sky-200';
         }
         case 'PRESENCE_PARTIALLY': {
             return 'bg-amber-100 text-amber-800 border-amber-200';
@@ -380,7 +390,16 @@ export default function EventManagePage() {
                         <SummaryRow label="出席" value={data.attendance.presence} total={data.attendance.total} color="bg-green-500" />
                         <SummaryRow label="遅刻・早退" value={data.attendance.partial} total={data.attendance.total} color="bg-amber-500" />
                         <SummaryRow label="欠席" value={data.attendance.absence} total={data.attendance.total} color="bg-red-500" />
-                        <SummaryRow label="参加申込者" value={data.attendance.unanswered} total={data.attendance.total} color="bg-gray-400" />
+                        <SummaryRow
+                            label="未回答"
+                            value={data.attendance.unanswered}
+                            total={data.attendance.total}
+                            color="bg-gray-400"
+                            segments={[
+                                { label: '未開封', value: data.attendance.unanswered - data.attendance.opened, color: 'bg-gray-400' },
+                                { label: '開封済', value: data.attendance.opened, color: 'bg-sky-500' },
+                            ]}
+                        />
                     </div>
                 </div>
             </section>
@@ -580,8 +599,8 @@ export default function EventManagePage() {
                                     <td className="px-4 py-2 font-medium text-gray-900">{attendee.name}</td>
                                     <td className="px-4 py-2 text-gray-700">{attendee.email}</td>
                                     <td className="px-4 py-2">
-                                        <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${badgeColor(attendee.status)}`}>
-                                            {statusLabel(attendee.status)}
+                                        <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${badgeColor(toDisplayStatus(attendee))}`}>
+                                            {statusLabel(toDisplayStatus(attendee))}
                                         </span>
                                     </td>
                                     <td className="px-4 py-2 text-gray-700">{attendee.comment ?? '—'}</td>
@@ -615,16 +634,38 @@ export default function EventManagePage() {
     );
 }
 
-function SummaryRow({ label, value, total, color }: { label: string; value: number; total: number; color: string }) {
-    const ratio = total > 0 ? Math.round((value / total) * 100) : 0;
+function SummaryRow({
+    label,
+    value,
+    total,
+    color,
+    segments,
+}: {
+    label: string;
+    value: number;
+    total: number;
+    color: string;
+    segments?: { label: string; value: number; color: string }[];
+}) {
+    const toRatio = (v: number) => (total > 0 ? (v / total) * 100 : 0);
+    const bars = segments ?? [{ label, value, color }];
     return (
         <div>
             <div className="flex items-center justify-between text-sm text-gray-700">
-                <span>{label}</span>
+                <span>
+                    {label}
+                    {segments && (
+                        <span className="ml-2 text-xs text-gray-500">
+                            {segments.map((segment) => `${segment.label} ${segment.value}`).join(' / ')}
+                        </span>
+                    )}
+                </span>
                 <span className="font-semibold">{value} 名</span>
             </div>
-            <div className="mt-1 h-2 rounded-full bg-gray-100">
-                <div className={`h-full rounded-full ${color}`} style={{ width: `${ratio}%` }} />
+            <div className="mt-1 flex h-2 overflow-hidden rounded-full bg-gray-100">
+                {bars.map((bar) => (
+                    <div key={bar.label} className={`h-full ${bar.color}`} style={{ width: `${toRatio(bar.value)}%` }} />
+                ))}
             </div>
         </div>
     );
@@ -641,10 +682,13 @@ function FeeStat({ label, value, tone }: { label: string; value: string; tone?: 
     );
 }
 
-function statusLabel(status: AttendanceStatus): string {
+function statusLabel(status: DisplayStatus): string {
     switch (status) {
         case 'PRESENCE': {
             return '出席';
+        }
+        case 'OPENED': {
+            return '未回答（開封済）';
         }
         case 'PRESENCE_PARTIALLY': {
             return '遅刻・早退';
@@ -655,7 +699,7 @@ function statusLabel(status: AttendanceStatus): string {
         // eslint-disable-next-line unicorn/no-useless-switch-case
         case 'UNANSWERED':
         default: {
-            return '参加申込者';
+            return '未回答';
         }
     }
 }
