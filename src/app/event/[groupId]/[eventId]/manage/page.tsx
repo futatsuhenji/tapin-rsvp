@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 
+import { sendInvitation } from './invitation/actions';
 import { honoClient } from '@/lib/hono';
 
 type AttendanceStatus = 'PRESENCE' | 'PRESENCE_PARTIALLY' | 'ABSENCE' | 'UNANSWERED';
@@ -217,10 +218,7 @@ export default function EventManagePage() {
             } else {
                 if (data?.invitation.mailSent) {
                     const responseData = await response.json() as { attendee: { id: string } };
-                    await honoClient.api.events[':groupId'][':eventId'].manage.invitation.send.$post({
-                        param: { groupId, eventId },
-                        json: { targetId: responseData.attendee.id },
-                    });
+                    await sendInvitation(groupId, eventId, responseData.attendee.id);
                 }
             }
 

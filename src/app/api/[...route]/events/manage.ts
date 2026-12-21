@@ -3,10 +3,8 @@
 
 import { Hono } from 'hono';
 
-import invitation from './manage/invitation';
 import members from './manage/members';
 import fees from './manage/fees';
-import smtp from './manage/smtp';
 import { getPrismaClient } from '@/lib/prisma';
 
 import { AttendanceType } from '@/generated/prisma/enums';
@@ -116,9 +114,7 @@ const app = new Hono()
             return c.json({ message: 'Unknown error' }, 500);
         }
     })
-    .route('/invitation', invitation)
     .route('/members', members)
-    .route('/fees', fees)
-    .route('/smtp', smtp);
+    .route('/fees', fees);
 
 export default app;

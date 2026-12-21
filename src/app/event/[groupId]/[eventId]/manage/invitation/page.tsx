@@ -9,8 +9,17 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import RichMailEditor from '@/components/richMailEditor';
 
-import { honoClient } from '@/lib/hono';
 import type { JSONContent } from '@tiptap/react';
+
+import {
+    createInvitation,
+    getInvitation,
+    getSmtpSetting,
+    saveSmtpSetting,
+    sendInvitation,
+    updateInvitation,
+} from './actions';
+import type { InvitationInput } from './actions';
 
 /**
  * - create: 未作成
@@ -86,21 +95,7 @@ export default function EventInvitationPage() {
     const loadSmtpSetting = async () => {
         if (!groupId || !eventId) return;
         try {
-            const response = await honoClient.api.events[':groupId'][':eventId'].manage.smtp.$get({
-                param: { groupId, eventId },
-            });
-
-            if (!response.ok) return;
-            const data = await response.json() as {
-                enabled: boolean;
-                host?: string;
-                port?: number;
-                secure?: boolean;
-                user?: string;
-                fromName?: string | null;
-                fromEmail?: string | null;
-                hasPassword?: boolean;
-            };
+            const data = await getSmtpSetting(groupId, eventId);
 
             setSmtpSetting((previous) => ({
                 ...previous,
@@ -147,14 +142,10 @@ export default function EventInvitationPage() {
                 }
                 : { enabled: false };
 
-            const response = await honoClient.api.events[':groupId'][':eventId'].manage.smtp.$put({
-                param: { groupId, eventId },
-                json: payload,
-            });
+            const result = await saveSmtpSetting(groupId, eventId, payload);
 
-            if (!response.ok) {
-                const body = await response.json().catch(() => null) as { message?: string } | null;
-                setSmtpError(body?.message ?? '送信元設定の保存に失敗しました');
+            if (!result.ok) {
+                setSmtpError(result.message);
                 setSmtpState('error');
                 return false;
             }
@@ -180,7 +171,7 @@ export default function EventInvitationPage() {
         if (!groupId || !eventId) return false;
         setIsSaving(true);
         try {
-            const basePayload: { title: string; content: string; customJson?: unknown; customHtml?: string } = {
+            const basePayload: InvitationInput = {
                 title: mail.title,
                 content: mail.body,
             };
@@ -188,24 +179,14 @@ export default function EventInvitationPage() {
                 basePayload.customJson = customJson;
                 basePayload.customHtml = customHtml || undefined;
             }
-            if (mode === 'create') {
-                await honoClient.api.events[':groupId'][':eventId'].manage.invitation.$post({
-                    param: {
-                        groupId,
-                        eventId,
-                    },
-                    json: basePayload,
-                });
-                setMode('edit');
-            } else {
-                await honoClient.api.events[':groupId'][':eventId'].manage.invitation.$patch({
-                    param: {
-                        groupId,
-                        eventId,
-                    },
-                    json: basePayload,
-                });
+            const result = mode === 'create'
+                ? await createInvitation(groupId, eventId, basePayload)
+                : await updateInvitation(groupId, eventId, basePayload);
+            if (!result.ok) {
+                console.error('Failed to save mail:', result.message);
+                return false;
             }
+            if (mode === 'create') setMode('edit');
             return true;
         } catch (e) {
             console.error('Failed to save mail:', e);
@@ -225,16 +206,12 @@ export default function EventInvitationPage() {
         }
         setIsSending(true);
         try {
-            const response = await honoClient.api.events[':groupId'][':eventId'].manage.invitation.send.$post({
-                param: {
-                    groupId,
-                    eventId,
-                },
-                json: {},
-            });
-            if (response.ok) {
+            const result = await sendInvitation(groupId, eventId);
+            if (result.ok) {
                 setMode('view');
                 setIsOpenEditor(false);
+            } else {
+                console.error('Failed to send mail:', result.message);
             }
         } catch (e) {
             console.error('Failed to send mail:', e);
@@ -246,29 +223,23 @@ export default function EventInvitationPage() {
     useEffect(() => {
         const fetchMail = async () => {
             try {
-                const response = await honoClient.api.events[':groupId'][':eventId'].manage.invitation.$get({
-                    param: {
-                        groupId,
-                        eventId,
-                    },
-                });
+                const data = await getInvitation(groupId, eventId);
 
-                if (response.ok) {
-                    const data = await response.json();
+                if (data) {
                     setMail({
                         title: data.title,
                         body: data.content || '',
                     });
-                    setCustomJson(data.custom?.json ?? null);
-                    setCustomHtml(typeof data.custom?.html === 'string' ? data.custom.html : '');
-                    setForceAdvanced(Boolean(data.custom?.json));
-                    if (data.custom?.json) setIsOpenEditor(true);
+                    setCustomJson(data.customJson);
+                    setCustomHtml(data.customHtml);
+                    setForceAdvanced(Boolean(data.customJson));
+                    if (data.customJson) setIsOpenEditor(true);
                     if (data.isSent) {
                         setMode('view');
                     } else {
                         setMode('edit');
                     }
-                } else if (response.status === 404) {
+                } else {
                     setMode('create');
                 }
             } catch (e) {
@@ -390,23 +361,16 @@ export default function EventInvitationPage() {
                                     if (!canEdit || !groupId || !eventId) return;
                                     setIsSaving(true);
                                     try {
-                                        await (mode === 'create' ? honoClient.api.events[':groupId'][':eventId'].manage.invitation.$post({
-                                            param: { groupId, eventId },
-                                            json: {
-                                                title: mail.title,
-                                                content: mail.body,
-                                                customJson: json,
-                                                customHtml: html,
-                                            },
-                                        }) : honoClient.api.events[':groupId'][':eventId'].manage.invitation.$patch({
-                                            param: { groupId, eventId },
-                                            json: {
-                                                title: mail.title,
-                                                content: mail.body,
-                                                customJson: json,
-                                                customHtml: html,
-                                            },
-                                        }));
+                                        const input = {
+                                            title: mail.title,
+                                            content: mail.body,
+                                            customJson: json,
+                                            customHtml: html,
+                                        };
+                                        const result = mode === 'create'
+                                            ? await createInvitation(groupId, eventId, input)
+                                            : await updateInvitation(groupId, eventId, input);
+                                        if (!result.ok) throw new Error(result.message);
                                         setCustomJson(json);
                                         setCustomHtml(html);
                                         setForceAdvanced(true);
@@ -595,13 +559,11 @@ export default function EventInvitationPage() {
                                             setIsSaving(true);
                                             try {
                                                 const plain = customHtml ? htmlToPlain(customHtml) : mail.body;
-                                                await honoClient.api.events[':groupId'][':eventId'].manage.invitation.$patch({
-                                                    param: { groupId, eventId },
-                                                    json: {
-                                                        title: mail.title,
-                                                        content: plain,
-                                                    },
+                                                const result = await updateInvitation(groupId, eventId, {
+                                                    title: mail.title,
+                                                    content: plain,
                                                 });
+                                                if (!result.ok) throw new Error(result.message);
                                                 setMail((previous) => ({ ...previous, body: plain }));
                                                 setCustomJson(null);
                                                 setCustomHtml('');
