@@ -1,4 +1,4 @@
-import SMTPTransport from 'nodemailer/lib/smtp-transport';
+import SMTPPool from 'nodemailer/lib/smtp-pool';
 import { createTransport } from 'nodemailer';
 
 import { getEnvironmentValueOrThrow } from '@/utils/environ';
@@ -16,6 +16,9 @@ export type MailTransportConfig = {
     };
 };
 
+/** SMTP接続の同時接続数（並列送信数の上限としても用いる） */
+export const MAIL_MAX_CONNECTIONS = 5;
+
 const globalForNodemailer = globalThis as unknown as { transporter?: Transporter };
 
 
@@ -31,13 +34,33 @@ async function getDefaultTransportConfig(): Promise<MailTransportConfig> {
     };
 }
 
-function toTransportOptions(config: MailTransportConfig): SMTPTransport.Options {
+/**
+ * トランスポートの設定を生成する。
+ *
+ * メールごとにSMTP接続（TLSハンドシェイクを含む）をやり直さないよう、接続をプールして再利用する。
+ *
+ * @param config - SMTP接続設定
+ * @returns トランスポートの設定
+ */
+function toTransportOptions(config: MailTransportConfig): SMTPPool.Options {
     return {
         ...config,
         secure: config.secure ?? true,
-    } satisfies SMTPTransport.Options;
+        pool: true,
+        maxConnections: MAIL_MAX_CONNECTIONS,
+        maxMessages: 100,
+    } satisfies SMTPPool.Options;
 }
 
+/**
+ * メール送信用のトランスポートを取得する。
+ *
+ * 設定を省略した場合は既定のSMTPサーバーへの共有トランスポートを返す。
+ * 設定を指定した場合は新しいトランスポートを生成するため、使用後に `close()` で接続を閉じること。
+ *
+ * @param config - SMTP接続設定
+ * @returns トランスポート
+ */
 export async function getMailTransporter(config?: MailTransportConfig): Promise<Transporter> {
     if (!config) {
         if (!globalForNodemailer.transporter) {

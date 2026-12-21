@@ -538,6 +538,13 @@ export default function EventManagePage() {
                                 新規ユーザー {importResult.createdUsers} ・新規出欠 {importResult.createdAttendances} ・スキップ {importResult.skipped.empty + importResult.skipped.invalidEmail + importResult.skipped.duplicate} ・メール送信 {importResult.mailed}
                                 {importResult.mailSent ? ' (既存テンプレートを自動送信)' : ''}
                             </p>
+                            {importResult.mailFailed > 0 && (
+                                <p className="text-red-600">
+                                    招待メールの送信に {importResult.mailFailed} 件失敗しました。招待メール設定から再送してください。
+                                    {importResult.mailUndeliverable > 0
+                                        && `（うち ${importResult.mailUndeliverable} 件は宛先不明などによる不達）`}
+                                </p>
+                            )}
                         </div>
                     )}
                 </div>
@@ -581,6 +588,12 @@ export default function EventManagePage() {
                     {addError && <p className="text-sm text-red-600 sm:col-span-3">{addError}</p>}
                     {addState === 'saved' && !addError && <p className="text-sm text-emerald-600 sm:col-span-3">参加者を追加しました</p>}
                 </div>
+                {data.delivery.undeliverable > 0 && (
+                    <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                        メールが届かなかった参加者が {data.delivery.undeliverable} 名います（「不達」の表示）。
+                        メールアドレスに誤りがないか確認し、必要に応じて正しいアドレスで参加者を追加し直してください。
+                    </div>
+                )}
                 <div className="mt-4 overflow-x-auto rounded-md border border-gray-200">
                     <table className="min-w-[820px] md:min-w-full w-full divide-y divide-gray-200 text-sm">
                         <thead className="bg-gray-50">
@@ -602,6 +615,17 @@ export default function EventManagePage() {
                                         <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${badgeColor(toDisplayStatus(attendee))}`}>
                                             {statusLabel(toDisplayStatus(attendee))}
                                         </span>
+                                        {attendee.deliveryFailedAt && (
+                                            <span
+                                                title={attendee.deliveryError ?? undefined}
+                                                className={[
+                                                    'ml-2 inline-flex items-center rounded-full bg-red-600 px-2 py-1',
+                                                    'text-xs font-semibold text-white',
+                                                ].join(' ')}
+                                            >
+                                                不達
+                                            </span>
+                                        )}
                                     </td>
                                     <td className="px-4 py-2 text-gray-700">{attendee.comment ?? '—'}</td>
                                     <td className="px-4 py-2 text-gray-600">{formatDateTime(attendee.updatedAt)}</td>

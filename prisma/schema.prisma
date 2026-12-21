@@ -222,12 +222,16 @@ enum AttendanceType {
 model Attendance {
   eventId      String          @map("event_id")
   userId       String          @map("user_id")
-  secret       String          @default(cuid()) @unique
-  isMailOpened Boolean         @default(false) @map("is_mail_opened")
-  attendance   AttendanceType?
-  comment      String?
-  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz()
-  updatedAt    DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+  secret           String          @default(cuid()) @unique
+  isMailOpened     Boolean         @default(false) @map("is_mail_opened")
+  /// 最後にメールが不達（送信先サーバーから恒久的なエラーで拒否）となった日時
+  deliveryFailedAt DateTime?       @map("delivery_failed_at") @db.Timestamptz()
+  /// 不達時に送信先サーバーから返されたエラー
+  deliveryError    String?         @map("delivery_error")
+  attendance       AttendanceType?
+  comment          String?
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt        DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
 
   event Event @relation("EventAttendance", fields: [eventId], references: [id])
   user  User  @relation("EventAttendance", fields: [userId], references: [id])
