@@ -7,6 +7,8 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 
+import { requestEmailVerification } from '@/app/login/actions';
+
 type SubmitState = 'idle' | 'submitting' | 'done' | 'error';
 
 const statusMessages: Record<string, { tone: 'success' | 'error'; text: string }> = {
@@ -67,19 +69,10 @@ export default function EventRegisterPage() {
             const requestPayload = await requestResponse.json() as { registrationToken: string };
             const redirectUrl = `/api/events/${groupId}/${eventId}/register/complete?token=${encodeURIComponent(requestPayload.registrationToken)}`;
 
-            const verifyResponse = await fetch('/api/auth/email/request', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    email: email.trim(),
-                    redirectUrl,
-                }),
-            });
-
-            if (!verifyResponse.ok) {
-                const payload = await verifyResponse.json().catch(() => null) as { message?: string } | null;
+            const verifyResult = await requestEmailVerification(email.trim(), redirectUrl);
+            if (!verifyResult.ok) {
                 setSubmitState('error');
-                setMessage(payload?.message ?? '確認メールの送信に失敗しました。');
+                setMessage(verifyResult.message);
                 return;
             }
 
