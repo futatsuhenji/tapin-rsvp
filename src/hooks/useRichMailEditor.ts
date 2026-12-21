@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 iise2xqyz <iise2xqyz@gmail.com>
+// SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
 'use client';
@@ -55,6 +56,43 @@ function isSafeHttpUrl(url: string): boolean {
     }
 }
 
+/** 空のエディタ内容（空のテキストノードはスキーマ上不正なため含めない） */
+const EMPTY_DOCUMENT: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }] };
+
+/**
+ * エディタが出力したHTMLを、メール本文として許可するタグ・属性のみに絞り込む。
+ *
+ * @param html - エディタが出力したHTML
+ * @returns サニタイズ済みのHTML
+ */
+export function sanitizeMailHtml(html: string): string {
+    return DOMPurify.sanitize(html, {
+        ALLOWED_TAGS: [
+            'p', 'br', 'strong', 'em', 'u', 's', 'a', 'img', 'hr',
+            'ul', 'ol', 'li', 'span', 'h1', 'h2', 'h3',
+            'blockquote', 'code', 'pre',
+        ],
+        ALLOWED_ATTR: ['href', 'target', 'rel', 'src', 'alt', 'style'],
+    });
+}
+
+/**
+ * プレーンテキストをエディタの内容（JSON）に変換する。改行は改行（hardBreak）として保持する。
+ *
+ * @param text - 変換するプレーンテキスト
+ * @returns エディタの内容
+ */
+export function plainTextToDocument(text: string): JSONContent {
+    if (!text) return EMPTY_DOCUMENT;
+    const lines = text.replaceAll('\r\n', '\n').split('\n');
+    const content: JSONContent[] = [];
+    for (const [index, line] of lines.entries()) {
+        if (index > 0) content.push({ type: 'hardBreak' });
+        if (line) content.push({ type: 'text', text: line });
+    }
+    return { type: 'doc', content: [{ type: 'paragraph', content }] };
+}
+
 export function useRichMailEditor(initialJson?: JSONContent | null, options?: { editable?: boolean }) {
     const [currentColor, setCurrentColor] = useState('#000000');
     const [blockType, setBlockType] = useState<'p' | 'h1' | 'h2' | 'h3'>('p');
@@ -67,6 +105,9 @@ export function useRichMailEditor(initialJson?: JSONContent | null, options?: { 
             StarterKit.configure({
                 heading: { levels: [1, 2, 3] },
                 hardBreak: false,
+                // 以下は個別に設定を与えて登録するため、StarterKit側では無効化する（重複登録の防止）
+                link: false,
+                horizontalRule: false,
             }),
             HardBreak.configure({ keepMarks: true }),
             EnterAsHardBreak,
@@ -80,11 +121,7 @@ export function useRichMailEditor(initialJson?: JSONContent | null, options?: { 
             TextStyle,
             Color,
         ],
-        content:
-            initialJson ?? ({
-                type: 'doc',
-                content: [{ type: 'paragraph', content: [{ type: 'text', text: '' }] }],
-            } as JSONContent),
+        content: initialJson ?? EMPTY_DOCUMENT,
         editorProps: {
             attributes: {
                 class: 'tiptap min-h-[260px] rounded border border-slate-300 p-3 focus:outline-none',
@@ -93,15 +130,7 @@ export function useRichMailEditor(initialJson?: JSONContent | null, options?: { 
     });
 
     const rawHtml = editor?.getHTML() ?? '';
-    const sanitizedHtml = useMemo(() => {
-        return DOMPurify.sanitize(rawHtml, {
-            ALLOWED_TAGS: [
-                'p', 'br', 'strong', 'em', 'u', 'a', 'img', 'hr',
-                'ul', 'ol', 'li', 'span', 'h1', 'h2', 'h3',
-            ],
-            ALLOWED_ATTR: ['href', 'target', 'rel', 'src', 'alt', 'style'],
-        });
-    }, [rawHtml]);
+    const sanitizedHtml = useMemo(() => sanitizeMailHtml(rawHtml), [rawHtml]);
 
     // blockType 同期
     useEffect(() => {
