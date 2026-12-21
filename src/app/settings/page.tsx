@@ -3,6 +3,8 @@
 
 import Link from 'next/link';
 
+import LogoutButton from '@/components/logoutButton';
+
 import ProfileEditor from './_components/editor';
 import PasskeySettings from '@/components/passkeySettings';
 import { getPrismaClient } from '@/lib/prisma';
@@ -31,16 +33,19 @@ export default async function SettingsPage() {
                         <h1 className="text-3xl font-semibold text-gray-900">アカウント情報</h1>
                         <p className="text-sm text-gray-600">ログイン中のアカウント名を変更できます。</p>
                     </div>
-                    <Link
-                        href="/mypage"
-                        className={[
-                            'inline-flex items-center justify-center rounded-md border border-gray-200',
-                            'bg-white px-4 py-2',
-                            'text-sm font-semibold text-gray-700 shadow-sm hover:border-gray-300',
-                        ].join(' ')}
-                    >
-                        マイページに戻る
-                    </Link>
+                    <div className="flex flex-wrap gap-2">
+                        <LogoutButton />
+                        <Link
+                            href="/mypage"
+                            className={[
+                                'inline-flex items-center justify-center rounded-md border border-gray-200',
+                                'bg-white px-4 py-2',
+                                'text-sm font-semibold text-gray-700 shadow-sm hover:border-gray-300',
+                            ].join(' ')}
+                        >
+                            マイページに戻る
+                        </Link>
+                    </div>
                 </header>
                 <ProfileEditor email={user.email} name={user.name} onProfileUpdate={updateProfile} />
                 <PasskeySettings />
