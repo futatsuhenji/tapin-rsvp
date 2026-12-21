@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/no-this-outside-of-class -- Tiptap の拡張は this 経由でエディタにアクセスする */
 // SPDX-FileCopyrightText: 2026 iise2xqyz <iise2xqyz@gmail.com>
 // SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
 // SPDX-License-Identifier: AGPL-3.0-only

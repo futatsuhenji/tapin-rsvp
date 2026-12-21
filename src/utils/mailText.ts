@@ -27,7 +27,7 @@ export function htmlToPlainText(html: string): string {
         .replaceAll(/<li[^>]*>/gi, '・')
         .replaceAll(/<\/p>\s*<\/li>/gi, '</li>')
         .replaceAll(/<\/(?:p|h[1-6]|li|blockquote|pre|ul|ol)>/gi, '\n')
-        // eslint-disable-next-line sonarjs/slow-regex
+        // eslint-disable-next-line sonarjs/super-linear-regex
         .replaceAll(/<[^>]+>/g, '')
         .replaceAll(/&(?:amp|lt|gt|quot|#39|nbsp);/g, (entity) => HTML_ENTITIES[entity] ?? entity)
         .replaceAll(/\n{3,}/g, '\n\n')

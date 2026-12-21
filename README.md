@@ -1,8 +1,8 @@
 # Tap'n出欠
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
-[![Build](https://github.com/futatsuhenji/tapin-rsvp/actions/workflows/build.yml/badge.svg)](https://github.com/futatsuhenji/tapin-rsvp/actions/workflows/build.yml)
-[![Test](https://github.com/futatsuhenji/tapin-rsvp/actions/workflows/test.yml/badge.svg)](https://github.com/futatsuhenji/tapin-rsvp/actions/workflows/test.yml)  
+[![Build](https://github.com/futatsuhenji/tapin-rsvp/actions/workflows/build.yaml/badge.svg)](https://github.com/futatsuhenji/tapin-rsvp/actions/workflows/build.yaml)
+[![Test](https://github.com/futatsuhenji/tapin-rsvp/actions/workflows/test.yaml/badge.svg)](https://github.com/futatsuhenji/tapin-rsvp/actions/workflows/test.yaml)  
 ![Next.js](https://img.shields.io/badge/-Next.js-000000.svg?logo=next.js&style=for-the-badge)
 ![TailwindCSS](https://img.shields.io/badge/-TailwindCSS-000000.svg?logo=tailwindcss&style=for-the-badge)
 ![React](https://img.shields.io/badge/-React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
@@ -20,7 +20,6 @@
 - PostgreSQL
 - Valkey
 - Prisma (Drizzleに移行予定)
-- Hono + Zod (削除予定)
 
 Next.js、および関連するマーク、デザイン、ロゴは、米国およびその他の国における Vercel, Inc. またはその関連会社の商標または登録商標です。  
 Tailwindの名称およびロゴは、Tailwind Labs Inc.の商標です。   

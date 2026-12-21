@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     try {
         const prisma = await getPrismaClient();
         const email = await validateEmailVerificationToken(token);
-        const defaultName = email.split('@')[0] || 'ユーザー';
+        const defaultName = email.split('@', 1)[0] || 'ユーザー';
         user = await prisma.user.upsert({
             where: { email },
             update: {},

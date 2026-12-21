@@ -95,7 +95,7 @@ export async function requestEmailVerification(email: string, redirectUrl?: stri
  */
 async function findOrCreateUser(email: string): Promise<{ id: string; email: string }> {
     const prisma = await getPrismaClient();
-    const defaultName = email.split('@')[0] || 'ユーザー';
+    const defaultName = email.split('@', 1)[0] || 'ユーザー';
     return prisma.user.upsert({
         where: { email },
         update: {},
