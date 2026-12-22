@@ -3,11 +3,23 @@
 
 import { eq } from 'drizzle-orm';
 
-import ManageHeader from './_components/manageHeader';
+import ManageHeader from '@/components/manageHeader';
 import { eventGroups, events } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
 import { hasEventManagementPermission } from '@/utils/permission';
+
+import type { ManageTab } from '@/components/manageHeader';
+
+const TABS: readonly ManageTab[] = [
+    { path: '', label: '出欠状況' },
+    { path: '/event', label: 'イベント情報' },
+    { path: '/invitation', label: '招待メール' },
+    { path: '/reminder', label: 'リマインド' },
+    { path: '/mailsend', label: 'お知らせメール' },
+    { path: '/receptions', label: '当日受付' },
+    { path: '/administrators', label: '管理者' },
+];
 
 
 export default async function ManageLayout({
@@ -34,10 +46,15 @@ export default async function ManageLayout({
         <>
             {names && names.groupId === groupId && (
                 <ManageHeader
-                    groupId={groupId}
-                    eventId={eventId}
-                    groupName={names.groupName}
-                    eventName={names.eventName}
+                    label="イベントの管理"
+                    title={names.eventName}
+                    basePath={`/event/${groupId}/${eventId}/manage`}
+                    tabs={TABS}
+                    breadcrumbs={[
+                        { label: 'マイページ', href: '/mypage' },
+                        { label: names.groupName, href: `/event/${groupId}` },
+                    ]}
+                    link={{ label: '参加者向けページを見る', href: `/event/${groupId}/${eventId}` }}
                 />
             )}
             {children}
