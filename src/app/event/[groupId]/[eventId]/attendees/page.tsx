@@ -5,6 +5,10 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { notFound, redirect } from 'next/navigation';
 
 import Breadcrumbs from '@/components/breadcrumbs';
+import { Page, PageHeader } from '@/components/page';
+import { AttendanceBadge } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
+import { Alert } from '@/components/ui/message';
 import { attendances, eventGroups, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
@@ -58,53 +62,37 @@ export default async function SharedAttendeeListPage({
         : [];
 
     return (
-        <div className="min-h-screen bg-gray-50">
-            <div className="mx-auto max-w-3xl px-4 py-10 space-y-6">
-                <Breadcrumbs
-                    items={[
-                        { label: 'マイページ', href: '/mypage' },
-                        { label: event.groupName, href: `/event/${groupId}` },
-                        { label: event.name, href: `/event/${groupId}/${eventId}` },
-                        { label: '出席者の一覧' },
-                    ]}
-                />
-                <header className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                    <div>
-                        <p className="text-sm text-gray-500">出席者の一覧</p>
-                        <h1 className="text-2xl font-semibold text-gray-900">{event.name}</h1>
-                    </div>
-                </header>
+        <Page width="3xl" className="space-y-6">
+            <Breadcrumbs
+                items={[
+                    { label: 'マイページ', href: '/mypage' },
+                    { label: event.groupName, href: `/event/${groupId}` },
+                    { label: event.name, href: `/event/${groupId}/${eventId}` },
+                    { label: '出席者の一覧' },
+                ]}
+            />
+            <PageHeader label="出席者の一覧" title={event.name} />
 
-                {reason === null ? (
-                    <section className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
-                        <p className="text-sm text-gray-600">出席と回答した方 {attendees.length} 名</p>
-                        <ul className="mt-4 divide-y divide-gray-100">
-                            {attendees.map((attendee, index) => (
-                                <li
-                                    key={`${attendee.user.name}-${index}`}
-                                    className="flex items-center justify-between py-2"
-                                >
-                                    <span className="text-gray-900">{attendee.user.name}</span>
-                                    {attendee.attendance === 'PRESENCE_PARTIALLY' && (
-                                        <span
-                                            className={[
-                                                'rounded-full bg-amber-100 px-3 py-1',
-                                                'text-xs font-semibold text-amber-800',
-                                            ].join(' ')}
-                                        >
-                                            遅刻・早退
-                                        </span>
-                                    )}
-                                </li>
-                            ))}
-                        </ul>
-                    </section>
-                ) : (
-                    <p className="rounded-md border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700">
-                        {reason}
-                    </p>
-                )}
-            </div>
-        </div>
+            {reason === null ? (
+                <Card as="section">
+                    <p className="text-sm text-gray-600">出席と回答した方 {attendees.length} 名</p>
+                    <ul className="mt-4 divide-y divide-gray-100">
+                        {attendees.map((attendee, index) => (
+                            <li
+                                key={`${attendee.user.name}-${index}`}
+                                className="flex items-center justify-between py-2"
+                            >
+                                <span className="text-gray-900">{attendee.user.name}</span>
+                                {attendee.attendance === 'PRESENCE_PARTIALLY' && (
+                                    <AttendanceBadge status={attendee.attendance} />
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                </Card>
+            ) : (
+                <Alert>{reason}</Alert>
+            )}
+        </Page>
     );
 }

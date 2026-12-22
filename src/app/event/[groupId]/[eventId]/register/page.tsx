@@ -3,12 +3,16 @@
 
 'use client';
 
-import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 
 import { requestRegistration } from './actions';
 import { requestEmailVerification } from '@/app/login/actions';
+import { Page, PageHeader } from '@/components/page';
+import { Button, ButtonLink } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Field, Input } from '@/components/ui/form';
+import { Alert, Message } from '@/components/ui/message';
 
 type SubmitState = 'idle' | 'submitting' | 'done' | 'error';
 
@@ -77,86 +81,50 @@ export default function EventRegisterPage() {
     };
 
     return (
-        <div className="min-h-screen bg-gray-50 px-4 py-10">
-            <div className="mx-auto max-w-xl rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
-                <header className="mb-6">
-                    <p className="text-sm text-gray-500">イベント参加登録</p>
-                    <h1 className="mt-1 text-2xl font-semibold text-gray-900">新規会員登録</h1>
-                    <p className="mt-2 text-sm text-gray-600">名前とメールアドレスを入力し、確認メールから本登録を完了してください。</p>
-                </header>
+        <Page width="xl">
+            <Card>
+                <PageHeader
+                    className="mb-6"
+                    label="イベント参加登録"
+                    title="新規会員登録"
+                    description="名前とメールアドレスを入力し、確認メールから本登録を完了してください。"
+                />
 
-                {resultMessage && (
-                    <div
-                        className={`mb-4 rounded-md border px-4 py-3 text-sm ${
-                            resultMessage.tone === 'success'
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                : 'border-red-200 bg-red-50 text-red-700'
-                        }`}
-                    >
-                        {resultMessage.text}
-                    </div>
-                )}
+                {resultMessage && <Alert tone={resultMessage.tone} className="mb-4">{resultMessage.text}</Alert>}
 
-                {!hideForm && (
+                {hideForm ? (
+                    <ButtonLink href={`/event/${groupId}/${eventId}`}>イベントページへ</ButtonLink>
+                ) : (
                     <div className="space-y-4">
-                        <label className="block">
-                            <span className="block text-sm font-medium text-gray-700">名前</span>
-                            <input
+                        <Field label="名前">
+                            <Input
                                 type="text"
                                 value={name}
                                 onChange={(event) => setName(event.target.value)}
-                                className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                                 placeholder="例: 山田 太郎"
                             />
-                        </label>
+                        </Field>
 
-                        <label className="block">
-                            <span className="block text-sm font-medium text-gray-700">メールアドレス</span>
-                            <input
+                        <Field label="メールアドレス">
+                            <Input
                                 type="email"
                                 value={email}
                                 onChange={(event) => setEmail(event.target.value)}
-                                className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                                 placeholder="example@example.com"
                             />
-                        </label>
+                        </Field>
 
-                        {message && (
-                            <p className={`text-sm ${submitState === 'error' ? 'text-red-600' : 'text-emerald-700'}`}>
-                                {message}
-                            </p>
-                        )}
+                        {message && <Message tone={submitState === 'error' ? 'error' : 'success'}>{message}</Message>}
 
                         <div className="flex flex-wrap items-center gap-3 pt-2">
-                            <button
-                                type="button"
-                                onClick={handleSubmit}
-                                disabled={submitState === 'submitting'}
-                                className="inline-flex items-center rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-                            >
+                            <Button onClick={handleSubmit} disabled={submitState === 'submitting'}>
                                 {submitState === 'submitting' ? '送信中…' : '登録する'}
-                            </button>
-                            <Link
-                                href={`/event/${groupId}/${eventId}`}
-                                className="inline-flex items-center rounded-md border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300"
-                            >
-                                イベントページへ戻る
-                            </Link>
+                            </Button>
+                            <ButtonLink href={`/event/${groupId}/${eventId}`}>イベントページへ戻る</ButtonLink>
                         </div>
                     </div>
                 )}
-
-                {hideForm && (
-                    <div className="pt-2">
-                        <Link
-                            href={`/event/${groupId}/${eventId}`}
-                            className="inline-flex items-center rounded-md border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300"
-                        >
-                            イベントページへ
-                        </Link>
-                    </div>
-                )}
-            </div>
-        </div>
+            </Card>
+        </Page>
     );
 }

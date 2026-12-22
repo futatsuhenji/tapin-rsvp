@@ -3,6 +3,7 @@
 
 import Breadcrumbs from '@/components/breadcrumbs';
 import LogoutButton from '@/components/logoutButton';
+import { Page, PageHeader } from '@/components/page';
 
 import ProfileEditor from './_components/editor';
 import PasskeySettings from '@/components/passkeySettings';
@@ -30,22 +31,16 @@ export default async function SettingsPage() {
         .where(eq(users.id, jwt.user.id));
     if (!user) notFound();
     return (
-        <div className="min-h-screen bg-gray-50">
-            <div className="mx-auto max-w-3xl px-4 py-10 space-y-6">
-                <Breadcrumbs items={[{ label: 'マイページ', href: '/mypage' }, { label: '設定' }]} />
-                <header className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                    <div>
-                        <p className="text-sm text-gray-500">設定</p>
-                        <h1 className="text-3xl font-semibold text-gray-900">アカウント情報</h1>
-                        <p className="text-sm text-gray-600">ログイン中のアカウント名を変更できます。</p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                        <LogoutButton />
-                    </div>
-                </header>
-                <ProfileEditor email={user.email} name={user.name} onProfileUpdate={updateProfile} />
-                <PasskeySettings />
-            </div>
-        </div>
+        <Page width="3xl" className="space-y-6">
+            <Breadcrumbs items={[{ label: 'マイページ', href: '/mypage' }, { label: '設定' }]} />
+            <PageHeader
+                label="設定"
+                title="アカウント情報"
+                description="ログイン中のアカウント名を変更できます。"
+                actions={<LogoutButton />}
+            />
+            <ProfileEditor email={user.email} name={user.name} onProfileUpdate={updateProfile} />
+            <PasskeySettings />
+        </Page>
     );
 }

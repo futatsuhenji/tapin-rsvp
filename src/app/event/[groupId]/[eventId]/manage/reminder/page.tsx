@@ -8,19 +8,14 @@ import { useParams } from 'next/navigation';
 
 import { getReminderStatus, sendReminder } from './actions';
 import type { ReminderStatus } from './actions';
+import { PageContainer, PageHeader, PageMessage } from '@/components/page';
+import { Button } from '@/components/ui/button';
+import { Card, StatCard } from '@/components/ui/card';
+import { Field, Textarea } from '@/components/ui/form';
+import { Alert, Message } from '@/components/ui/message';
+import { formatDateTime } from '@/utils/dateTime';
 
-type FetchState = 'idle' | 'loading' | 'error';
-
-function formatDateTime(value: string | null): string {
-    if (!value) return '未設定';
-    return new Intl.DateTimeFormat('ja-JP', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-    }).format(new Date(value));
-}
+import type { FetchState } from '@/utils/uiState';
 
 export default function ReminderPage() {
     const { groupId, eventId } = useParams<{ groupId: string; eventId: string }>();
@@ -64,104 +59,62 @@ export default function ReminderPage() {
     };
 
     if (fetchState === 'loading' && !status) {
-        return (
-            <div className="flex min-h-screen items-center justify-center bg-gray-50 text-gray-600">読込中…</div>
-        );
+        return <PageMessage>読込中…</PageMessage>;
     }
 
     if (fetchState === 'error' || !status) {
-        return (
-            <div className="flex min-h-screen items-center justify-center bg-gray-50 text-gray-600">
-                データ取得に失敗しました。
-            </div>
-        );
+        return <PageMessage>データ取得に失敗しました。</PageMessage>;
     }
 
     const canSend = !status.unavailableReason && status.targets > 0 && !isSending;
 
     return (
-        <div className="mx-auto max-w-3xl px-4 py-10">
-            <header className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <div>
-                    <p className="text-sm text-gray-500">リマインド送信</p>
-                    <h1 className="text-2xl font-semibold text-gray-900">未回答者へのリマインド</h1>
-                </div>
-            </header>
+        <PageContainer width="3xl">
+            <PageHeader className="mb-6" label="リマインド送信" title="未回答者へのリマインド" />
 
-            <section className="space-y-4 rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
+            <Card as="section" className="space-y-4">
                 <p className="text-sm text-gray-700">
                     招待メールを送信済みで、まだ出欠を回答していない参加者に、
                     ワンクリックで回答できるボタン付きのリマインドメールを送信します。
                 </p>
-                <dl className="grid gap-4 sm:grid-cols-2">
-                    <div className="rounded-md border border-gray-200 bg-gray-50 p-4">
-                        <dt className="text-sm text-gray-500">送信対象（未回答）</dt>
-                        <dd className="mt-1 text-2xl font-semibold text-gray-900">{status.targets} 名</dd>
-                    </div>
-                    <div className="rounded-md border border-gray-200 bg-gray-50 p-4">
-                        <dt className="text-sm text-gray-500">回答期限</dt>
-                        <dd className="mt-1 text-lg font-semibold text-gray-900">
-                            {formatDateTime(status.registrationEndsAt)}
-                        </dd>
-                    </div>
-                </dl>
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <StatCard label="送信対象（未回答）" value={`${status.targets} 名`} />
+                    <StatCard
+                        label="回答期限"
+                        value={formatDateTime(status.registrationEndsAt, '未設定')}
+                        valueClassName="text-lg"
+                    />
+                </div>
 
                 {status.unavailableReason && (
-                    <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                        {status.unavailableReason}ため、リマインドを送信できません。
-                    </p>
+                    <Alert tone="warn">{status.unavailableReason}ため、リマインドを送信できません。</Alert>
                 )}
 
-                <label className="block">
-                    <span className="block text-sm font-medium text-gray-700">追加メッセージ（任意）</span>
-                    <textarea
+                <Field
+                    label="追加メッセージ（任意）"
+                    hint="リマインドメールには、イベント名・日時・場所・回答期限と、出席／欠席のボタンが記載されます。"
+                >
+                    <Textarea
                         value={message}
                         onChange={(event) => setMessage(event.target.value)}
                         rows={5}
                         maxLength={2000}
                         disabled={isSending}
-                        className={[
-                            'mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm',
-                            'focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500',
-                            'disabled:bg-gray-100',
-                        ].join(' ')}
                         placeholder="例: 会場の準備のため、今週中のご回答にご協力ください。"
                     />
-                    <span className="mt-1 block text-xs text-gray-500">
-                        リマインドメールには、イベント名・日時・場所・回答期限と、出席／欠席のボタンが記載されます。
-                    </span>
-                </label>
+                </Field>
 
-                {result && (
-                    <p className={`text-sm ${result.ok ? 'text-emerald-600' : 'text-red-600'}`}>{result.message}</p>
-                )}
+                {result && <Message tone={result.ok ? 'success' : 'error'}>{result.message}</Message>}
 
                 <div className="flex flex-wrap items-center gap-3">
-                    <button
-                        type="button"
-                        onClick={() => void handleSend()}
-                        disabled={!canSend}
-                        className={[
-                            'inline-flex items-center justify-center rounded-md bg-blue-600 px-5 py-2',
-                            'text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700',
-                            'disabled:cursor-not-allowed disabled:opacity-60',
-                        ].join(' ')}
-                    >
+                    <Button onClick={() => void handleSend()} disabled={!canSend}>
                         {isSending ? '送信中…' : 'リマインドを送信'}
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => void load()}
-                        disabled={isSending}
-                        className={[
-                            'rounded-md border border-gray-200 bg-white px-3 py-2',
-                            'text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300',
-                        ].join(' ')}
-                    >
+                    </Button>
+                    <Button variant="secondary" onClick={() => void load()} disabled={isSending}>
                         対象者数を更新
-                    </button>
+                    </Button>
                 </div>
-            </section>
-        </div>
+            </Card>
+        </PageContainer>
     );
 }

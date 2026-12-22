@@ -12,19 +12,13 @@ import {
     listPasskeys,
     registerPasskey,
 } from '@/app/settings/actions';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardHeader } from '@/components/ui/card';
+import { Message } from '@/components/ui/message';
+import { formatDateTime } from '@/utils/dateTime';
 
 import type { PasskeyItem } from '@/app/settings/actions';
-
-function formatDateTime(value: string | null): string {
-    if (!value) return '未使用';
-    return new Intl.DateTimeFormat('ja-JP', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-    }).format(new Date(value));
-}
 
 export default function PasskeySettings() {
     const [passkeys, setPasskeys] = useState<PasskeyItem[]>([]);
@@ -94,39 +88,21 @@ export default function PasskeySettings() {
     };
 
     return (
-        <section className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm space-y-4">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="text-lg font-semibold text-gray-900">パスキー</h2>
-                    <p className="text-sm text-gray-600">
-                        パスキーを登録すると、メールを使わずに指紋認証・顔認証・PINなどでログインできます。
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    onClick={() => void handleRegister()}
-                    disabled={!supported || isBusy}
-                    className={[
-                        'inline-flex shrink-0 items-center justify-center rounded-md bg-blue-600 px-4 py-2',
-                        'text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700',
-                        'disabled:cursor-not-allowed disabled:opacity-60',
-                    ].join(' ')}
-                >
+        <Card as="section" className="space-y-4">
+            <CardHeader
+                title="パスキー"
+                description="パスキーを登録すると、メールを使わずに指紋認証・顔認証・PINなどでログインできます。"
+            >
+                <Button onClick={() => void handleRegister()} disabled={!supported || isBusy} className="shrink-0">
                     パスキーを登録
-                </button>
-            </div>
+                </Button>
+            </CardHeader>
 
-            {!supported && (
-                <p className="text-sm text-amber-700">このブラウザはパスキーに対応していません。</p>
-            )}
-            {message && (
-                <p className={`text-sm ${message.ok ? 'text-emerald-600' : 'text-red-600'}`}>{message.text}</p>
-            )}
+            {!supported && <Message tone="warn">このブラウザはパスキーに対応していません。</Message>}
+            {message && <Message tone={message.ok ? 'success' : 'error'}>{message.text}</Message>}
 
-            {isLoading && <p className="text-sm text-gray-500">読込中…</p>}
-            {!isLoading && passkeys.length === 0 && (
-                <p className="text-sm text-gray-500">登録済みのパスキーはありません。</p>
-            )}
+            {isLoading && <Message tone="muted">読込中…</Message>}
+            {!isLoading && passkeys.length === 0 && <Message tone="muted">登録済みのパスキーはありません。</Message>}
             {!isLoading && passkeys.length > 0 && (
                 <ul className="divide-y divide-gray-100 rounded-md border border-gray-200">
                     {passkeys.map((passkey) => (
@@ -134,29 +110,24 @@ export default function PasskeySettings() {
                             <div>
                                 <p className="text-sm font-medium text-gray-900">
                                     パスキー（{formatDateTime(passkey.createdAt)} 登録）
-                                    {passkey.backedUp && (
-                                        <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-800">
-                                            同期済み
-                                        </span>
-                                    )}
+                                    {passkey.backedUp && <Badge tone="sky" className="ml-2">同期済み</Badge>}
                                 </p>
-                                <p className="text-xs text-gray-500">最終使用: {formatDateTime(passkey.lastUsedAt)}</p>
+                                <p className="text-xs text-gray-500">
+                                    最終使用: {formatDateTime(passkey.lastUsedAt, '未使用')}
+                                </p>
                             </div>
-                            <button
-                                type="button"
+                            <Button
+                                variant="danger"
+                                size="xs"
                                 onClick={() => void handleDelete(passkey.id)}
                                 disabled={isBusy}
-                                className={[
-                                    'rounded-md border border-red-200 px-3 py-1 text-xs font-semibold text-red-700',
-                                    'hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60',
-                                ].join(' ')}
                             >
                                 削除
-                            </button>
+                            </Button>
                         </li>
                     ))}
                 </ul>
             )}
-        </section>
+        </Card>
     );
 }

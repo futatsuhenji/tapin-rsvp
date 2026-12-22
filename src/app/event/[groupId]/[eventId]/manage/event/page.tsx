@@ -7,6 +7,13 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 
 import { getEditableEvent, updateEvent } from './actions';
+import { PageContainer, PageHeader } from '@/components/page';
+import { Button } from '@/components/ui/button';
+import { Card, CardHeader } from '@/components/ui/card';
+import { Checkbox, Field, Input, Textarea } from '@/components/ui/form';
+import { Alert, Message } from '@/components/ui/message';
+
+import type { FetchState, SaveState } from '@/utils/uiState';
 
 type EventForm = {
     name: string;
@@ -18,10 +25,6 @@ type EventForm = {
     startsAt: string; // datetime-local string
     endsAt: string; // datetime-local string
 };
-
-type FetchState = 'idle' | 'loading' | 'error';
-
-type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 function isoToLocalInput(value: string | null): string {
     if (!value) return '';
@@ -127,151 +130,113 @@ export default function EventEditPage() {
     };
 
     return (
-        <div className="mx-auto max-w-4xl px-4 py-8">
-            <header className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <div>
-                    <p className="text-sm text-gray-500">イベント情報編集</p>
-                    <h1 className="text-2xl font-semibold text-gray-900">{form.name || 'イベント情報'}</h1>
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                    <button
-                        type="button"
-                        onClick={handleSave}
-                        disabled={disabled}
-                        className="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
+        <PageContainer width="4xl" className="py-8">
+            <PageHeader
+                className="mb-6"
+                label="イベント情報編集"
+                title={form.name || 'イベント情報'}
+                actions={(
+                    <Button onClick={handleSave} disabled={disabled}>
                         {saveState === 'saving' ? '保存中…' : '保存'}
-                    </button>
-                </div>
-            </header>
+                    </Button>
+                )}
+            />
 
             {fetchState === 'loading' ? (
-                <div className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm text-gray-600">読込中…</div>
+                <Card className="text-gray-600">読込中…</Card>
             ) : (
                 <div className="space-y-6">
-                    <section className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
-                        <h2 className="text-lg font-semibold text-gray-900">基本情報</h2>
-                        <div className="mt-4 space-y-4">
-                            <Field label="イベント名" required>
-                                <input
-                                    type="text"
-                                    value={form.name}
-                                    onChange={(e) => handleChange('name', e.target.value)}
-                                    disabled={disabled}
-                                    className="w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100"
-                                    placeholder="例: キックオフミーティング"
-                                />
-                            </Field>
+                    <Card as="section" className="space-y-4">
+                        <CardHeader title="基本情報" />
+                        <Field label="イベント名" required>
+                            <Input
+                                type="text"
+                                value={form.name}
+                                onChange={(e) => handleChange('name', e.target.value)}
+                                disabled={disabled}
+                                placeholder="例: キックオフミーティング"
+                            />
+                        </Field>
+                        <Field label="説明">
+                            <Textarea
+                                value={form.description}
+                                onChange={(e) => handleChange('description', e.target.value)}
+                                disabled={disabled}
+                                rows={3}
+                                placeholder="例: 目的やアジェンダなど"
+                            />
+                        </Field>
+                        <Field label="場所" required>
+                            <Input
+                                type="text"
+                                value={form.place}
+                                onChange={(e) => handleChange('place', e.target.value)}
+                                disabled={disabled}
+                                placeholder="例: 第1会議室"
+                            />
+                        </Field>
+                        <Field label="地図URL">
+                            <Input
+                                type="url"
+                                value={form.mapUrl}
+                                onChange={(e) => handleChange('mapUrl', e.target.value)}
+                                disabled={disabled}
+                                placeholder="https://"
+                            />
+                        </Field>
+                        <Field as="div" label="参加者一覧の共有可否">
+                            <Checkbox
+                                checked={form.allowVisitorListSharing}
+                                onChange={(e) => handleChange('allowVisitorListSharing', e.target.checked)}
+                                disabled={disabled || invitationSent}
+                            >
+                                出席者同士で、出席者の一覧（氏名）を閲覧できるようにする
+                            </Checkbox>
+                            <Message tone="muted" className="mt-1">
+                                有効にすると、招待メールにその旨が自動で記載されます。招待メールの送信後は変更できません。
+                            </Message>
+                            {invitationSent && (
+                                <Message tone="muted" className="mt-1">
+                                    招待メール送信済みのため、この設定は編集できません
+                                </Message>
+                            )}
+                        </Field>
+                    </Card>
 
-                            <Field label="説明">
-                                <textarea
-                                    value={form.description}
-                                    onChange={(e) => handleChange('description', e.target.value)}
-                                    disabled={disabled}
-                                    rows={3}
-                                    className="w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100"
-                                    placeholder="例: 目的やアジェンダなど"
-                                />
-                            </Field>
-
-                            <Field label="場所" required>
-                                <input
-                                    type="text"
-                                    value={form.place}
-                                    onChange={(e) => handleChange('place', e.target.value)}
-                                    disabled={disabled}
-                                    className="w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100"
-                                    placeholder="例: 第1会議室"
-                                />
-                            </Field>
-
-                            <Field label="地図URL">
-                                <input
-                                    type="url"
-                                    value={form.mapUrl}
-                                    onChange={(e) => handleChange('mapUrl', e.target.value)}
-                                    disabled={disabled}
-                                    className="w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100"
-                                    placeholder="https://"
-                                />
-                            </Field>
-
-                            <Field label="参加者一覧の共有可否">
-                                <div>
-                                    <label className="inline-flex items-center gap-2 text-gray-800">
-                                        <input
-                                            type="checkbox"
-                                            checked={form.allowVisitorListSharing}
-                                            onChange={(e) => handleChange('allowVisitorListSharing', e.target.checked)}
-                                            disabled={disabled || invitationSent}
-                                            className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                                        />
-                                        <span>出席者同士で、出席者の一覧（氏名）を閲覧できるようにする</span>
-                                    </label>
-                                    <p className="mt-1 text-sm text-gray-500">
-                                        有効にすると、招待メールにその旨が自動で記載されます。招待メールの送信後は変更できません。
-                                    </p>
-                                    {invitationSent && (
-                                        <p className="mt-1 text-sm text-gray-500">招待メール送信済みのため、この設定は編集できません</p>
-                                    )}
-                                </div>
-                            </Field>
-                        </div>
-                    </section>
-
-                    <section className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
-                        <h2 className="text-lg font-semibold text-gray-900">スケジュール</h2>
+                    <Card as="section">
+                        <CardHeader title="スケジュール" />
                         <div className="mt-4 grid gap-4 md:grid-cols-2">
                             <Field label="開始日時" required>
-                                <input
+                                <Input
                                     type="datetime-local"
                                     value={form.startsAt}
                                     onChange={(e) => handleChange('startsAt', e.target.value)}
                                     disabled={disabled}
-                                    className="w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100"
                                 />
                             </Field>
                             <Field label="終了日時" required>
-                                <input
+                                <Input
                                     type="datetime-local"
                                     value={form.endsAt}
                                     onChange={(e) => handleChange('endsAt', e.target.value)}
                                     disabled={disabled}
-                                    className="w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100"
                                 />
                             </Field>
                             <Field label="回答期限">
-                                <input
+                                <Input
                                     type="datetime-local"
                                     value={form.registrationEndsAt}
                                     onChange={(e) => handleChange('registrationEndsAt', e.target.value)}
                                     disabled={disabled}
-                                    className="w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100"
                                 />
                             </Field>
                         </div>
-                        <p className="mt-2 text-sm text-gray-500">保存するとイベント情報が更新されます。</p>
-                    </section>
+                        <Message tone="muted" className="mt-2">保存するとイベント情報が更新されます。</Message>
+                    </Card>
 
-                    {message && (
-                        <div className={`rounded-md border px-4 py-3 text-sm ${saveState === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
-                            {message}
-                        </div>
-                    )}
+                    {message && <Alert tone={saveState === 'error' ? 'error' : 'success'}>{message}</Alert>}
                 </div>
             )}
-        </div>
-    );
-}
-
-function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
-    return (
-        <label className="block text-sm text-gray-800">
-            <div className="mb-1 font-medium">
-                {label}
-                {required && <span className="ml-1 text-red-600">*</span>}
-            </div>
-            {children}
-        </label>
+        </PageContainer>
     );
 }

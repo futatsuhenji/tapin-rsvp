@@ -7,6 +7,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 
 import { getResponseEventInfo } from './actions';
+import { Page } from '@/components/page';
+import { buttonVariants } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
 const messages: Record<string, { title: string; detail: string }> = {
     attend: { title: '参加を受け付けました', detail: 'ご回答ありがとうございます。' },
@@ -78,9 +82,9 @@ export default function AttendanceResponsePage() {
     }, [decision, eventInfo, eventPageUrl]);
 
     return (
-        <div className="min-h-screen bg-gray-50 px-6 py-12">
-            <div className="mx-auto max-w-2xl rounded-lg bg-white p-8 shadow-sm">
-                <h1 className="mt-4 text-2xl font-semibold text-gray-900">{message.title}</h1>
+        <Page width="2xl">
+            <Card className="p-8">
+                <h1 className="text-2xl font-semibold text-gray-900">{message.title}</h1>
                 <p className="mt-2 text-gray-700">{message.detail}</p>
 
                 <div className="mt-6 rounded-md bg-blue-50 px-4 py-3 text-blue-800">
@@ -90,7 +94,7 @@ export default function AttendanceResponsePage() {
 
                 {calendarUrl && (
                     <a
-                        className="mt-6 inline-flex items-center gap-2 rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-green-700"
+                        className={cn(buttonVariants({ variant: 'success' }), 'mt-6')}
                         href={calendarUrl}
                         target="_blank"
                         rel="noreferrer"
@@ -109,7 +113,7 @@ export default function AttendanceResponsePage() {
                 )}
 
                 <p className="mt-6 text-sm text-gray-500">このページは出欠登録結果を表示しています。</p>
-            </div>
-        </div>
+            </Card>
+        </Page>
     );
 }

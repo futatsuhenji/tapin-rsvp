@@ -4,6 +4,8 @@
 import { forbidden } from 'next/navigation';
 
 import Breadcrumbs from '@/components/breadcrumbs';
+import { Page, PageHeader } from '@/components/page';
+import { Card } from '@/components/ui/card';
 import GroupCreateForm from './client';
 import { eventGroups } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
@@ -26,23 +28,16 @@ export default async function GroupCreatePage() {
     const ownerId = jwt?.user.id ?? null;
 
     return (
-        <div className="min-h-screen bg-gray-50">
-            <div className="mx-auto max-w-3xl px-4 py-10 space-y-6">
-                <Breadcrumbs items={[{ label: 'マイページ', href: '/mypage' }, { label: 'グループを作成' }]} />
-                <header className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                    <div>
-                        <p className="text-sm text-gray-500">グループ作成</p>
-                        <h1 className="text-3xl font-semibold text-gray-900">新しいグループを作成</h1>
-                    </div>
-                </header>
+        <Page width="3xl" className="space-y-6">
+            <Breadcrumbs items={[{ label: 'マイページ', href: '/mypage' }, { label: 'グループを作成' }]} />
+            <PageHeader label="グループ作成" title="新しいグループを作成" />
 
-                <div className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm space-y-4">
-                    <p className="text-sm text-gray-700">
-                        グループを作成すると、イベントの管理や招待、参加者の管理が行えます。
-                    </p>
-                    <GroupCreateForm ownerId={ownerId} onGroupCreate={createGroup} />
-                </div>
-            </div>
-        </div>
+            <Card className="space-y-4">
+                <p className="text-sm text-gray-700">
+                    グループを作成すると、イベントの管理や招待、参加者の管理が行えます。
+                </p>
+                <GroupCreateForm ownerId={ownerId} onGroupCreate={createGroup} />
+            </Card>
+        </Page>
     );
 }

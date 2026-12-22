@@ -9,10 +9,19 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdownMenu';
 import { Button } from '@/components/ui/button';
+import { Field, Input, Textarea } from '@/components/ui/form';
+import { Message } from '@/components/ui/message';
 
+import MailPageFrame from '../_components/mailPageFrame';
 import { sendMemberMail } from './actions';
 
 type RecipientType = 'all' | 'going' | 'went';
+
+const RECIPIENT_LABELS: Record<RecipientType, string> = {
+    all: 'すべての人',
+    going: '参加予定の人',
+    went: '参加した人',
+};
 
 export default function MailSendManagePage() {
     const { groupId, eventId } = useParams<{ groupId: string; eventId: string }>();
@@ -66,108 +75,46 @@ export default function MailSendManagePage() {
             setIsSending(false);
         }
     };
+
     return (
-
-        <div className="max-w-[1200px] mx-auto px-6 py-6">
-            <div className="min-h-screen py-16 px-4">
-                <div className="mx-auto bg-white max-w-5xl min-h-[70vh] rounded-none p-8 shadow-md">
-                    <header className="mb-6">
-                        <h1 className="text-2xl">メール送信
-                        </h1>
-
-                    </header>
-                    <div className="mb-4">
-                        <label>
-                            <div>送信先選択</div>
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    {/* eslint-disable-next-line sonarjs/no-nested-conditional */}
-                                    <Button variant="outline">{recipientType === 'all' ? 'すべての人' : (recipientType === 'going' ? '参加予定の人' : '参加した人')}</Button>
-                                </DropdownMenuTrigger>
-
-                                <DropdownMenuContent align="end">
-                                    <DropdownMenuItem onClick={() => setRecipientType('all')}>
-                                        すべての人
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem onClick={() => setRecipientType('going')}>
-                                        参加予定の人
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem onClick={() => setRecipientType('went')}>
-                                        参加した人
-                                    </DropdownMenuItem>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        </label>
-                    </div>
-                    <div className="mb-4">
-                        <label className="block">
-                            <div>件名</div>
-                            <input
-                                value={title}
-                                onChange={(event) => setTitle(event.target.value)}
-                                className={`
-                                        w-full
-                                        px-3 py-2
-                                        border border-gray-300
-                                        rounded-md
-                                        bg-white
-                                        focus:outline-none
-                                        focus:ring-1 focus:ring-blue-500
-                                        disabled:bg-gray-100
-                                        disabled:border-gray-200
-                                        disabled:text-gray-500
-                                        disabled:cursor-not-allowed
-                                    `}
-                                placeholder="例）お知らせ"
-                                disabled={isSending}
-                            />
-                        </label>
-                    </div>
-                    <div className="mb-4">
-                        <label>
-                            <div>メール本文</div>
-                            <textarea
-                                value={content}
-                                onChange={(event) => setContent(event.target.value)}
-                                rows={12}
-                                className={`
-                                        w-full
-                                        px-3 py-2
-                                        border border-gray-300
-                                        rounded-md
-                                        bg-white
-                                        focus:outline-none
-                                        focus:ring-1 focus:ring-blue-500
-                                        disabled:bg-gray-100
-                                        disabled:border-gray-200
-                                        disabled:text-gray-500
-                                        disabled:cursor-not-allowed
-                                    `}
-                                placeholder="本文を入力してください"
-                                disabled={isSending}
-                            />
-                        </label>
-                    </div>
-                    {result && (
-                        <div className={`${result.ok ? 'text-green-600' : 'text-red-600'} mb-4 text-sm`}>
-                            {result.message}
-                        </div>
-                    )}
-                    <button
-                        className={`
-                            inline-flex items-center justify-center
-                            rounded-md px-6 py-2
-                            bg-blue-600 text-white
-                            hover:bg-blue-700
-                            disabled:opacity-50
-                        `}
-                        onClick={handleSend}
+        <MailPageFrame title="メール送信">
+            <div className="space-y-4">
+                <Field as="div" label="送信先選択">
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="secondary">{RECIPIENT_LABELS[recipientType]}</Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            {(Object.keys(RECIPIENT_LABELS) as RecipientType[]).map((type) => (
+                                <DropdownMenuItem key={type} onClick={() => setRecipientType(type)}>
+                                    {RECIPIENT_LABELS[type]}
+                                </DropdownMenuItem>
+                            ))}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </Field>
+                <Field label="件名">
+                    <Input
+                        value={title}
+                        onChange={(event) => setTitle(event.target.value)}
+                        placeholder="例）お知らせ"
                         disabled={isSending}
-                    >
-                        {isSending ? '送信中...' : 'メール送信'}
-                    </button>
-                </div>
+                    />
+                </Field>
+                <Field label="メール本文">
+                    <Textarea
+                        value={content}
+                        onChange={(event) => setContent(event.target.value)}
+                        rows={12}
+                        placeholder="本文を入力してください"
+                        disabled={isSending}
+                    />
+                </Field>
+                {result && <Message tone={result.ok ? 'success' : 'error'}>{result.message}</Message>}
+                <Button size="lg" onClick={handleSend} disabled={isSending}>
+                    {isSending ? '送信中...' : 'メール送信'}
+                </Button>
             </div>
-        </div>
+        </MailPageFrame>
     );
 }

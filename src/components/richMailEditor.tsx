@@ -8,6 +8,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { EditorContent } from '@tiptap/react';
 import ImageUrlDialog from '@/components/imageUrlDialog';
 import LinkDialog from '@/components/linkDialog';
+import { Button } from '@/components/ui/button';
 import { IconButton } from './iconButton';
 import { sanitizeMailHtml, useRichMailEditor } from '@/hooks/useRichMailEditor';
 import { Bold, Italic, Underline, Link2, Image as ImageIcon, Minus, List, ListOrdered, Eye, Pencil } from 'lucide-react';
@@ -207,15 +208,7 @@ export default function RichMailEditor({
             {/* Footer */}
             {!readOnly && (
                 <div className="flex flex-wrap items-center gap-2">
-                    <button type="button" className={`
-                                            inline-flex items-center justify-center
-                                            rounded-md px-6 py-2
-                                            text-base font-medium text-blue-600
-                                            hover:bg-blue-100
-                                            disabled:opacity-50
-                                        `} onClick={handleSave}>
-                        保存
-                    </button>
+                    <Button variant="ghostPrimary" size="lg" onClick={handleSave}>保存</Button>
                     {lastSaved && <span className="text-xs text-slate-500 ml-auto">last saved: {lastSaved}</span>}
                 </div>
             )}
