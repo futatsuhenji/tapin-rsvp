@@ -7,8 +7,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import RichMailEditor from '@/components/richMailEditor';
+import { Page, PageHeader } from '@/components/page';
 import { Button } from '@/components/ui/button';
-import { CardHeader } from '@/components/ui/card';
+import { Card, CardHeader } from '@/components/ui/card';
 import { Checkbox, Field, Input, Textarea } from '@/components/ui/form';
 import { Alert, Message } from '@/components/ui/message';
 
@@ -19,7 +20,6 @@ import { VISITOR_LIST_SHARING_NOTICE } from '@/utils/visitorListSharing';
 import type { JSONContent } from '@tiptap/react';
 import type { SaveState } from '@/utils/uiState';
 
-import MailPageFrame from '../_components/mailPageFrame';
 import {
     createInvitation,
     getInvitation,
@@ -38,10 +38,10 @@ import type { InvitationInput, SendSummary } from './actions';
  */
 type Mode = 'create' | 'edit' | 'view';
 
-const PAGE_TITLES: Record<Mode, string> = {
-    create: 'イベントメールの作成',
-    edit: 'イベントメールの編集',
-    view: 'イベントメールの閲覧',
+const MODE_DESCRIPTIONS: Record<Mode, string> = {
+    create: 'まだ保存されていません。作成して送信すると、参加者全員に届きます。',
+    edit: '下書きを保存済みです。送信すると、参加者全員に届きます。',
+    view: '送信済みのため、内容は変更できません。',
 };
 
 type EventMail = {
@@ -384,9 +384,11 @@ export default function EventInvitationPage() {
     const isMailDisabled = !canEdit || (forceAdvanced && !isOpenEditor);
 
     return (
-        <MailPageFrame title={PAGE_TITLES[mode]}>
-            <section className="space-y-4">
-                <Field label="メールタイトル">
+        <Page width="4xl" className="space-y-6">
+            <PageHeader title="招待メール" description={MODE_DESCRIPTIONS[mode]} />
+
+            <Card as="section" aria-label="メールの内容" className="space-y-5">
+                <Field label="件名">
                     <Input
                         type="text"
                         value={mail.title}
@@ -427,25 +429,42 @@ export default function EventInvitationPage() {
                 {forceAdvanced && canEdit && !isOpenEditor && (
                     <Message tone="warn">過去に高度な編集で保存されています。編集は「高度な編集」を使用してください。</Message>
                 )}
-            </section>
+                {canEdit && (
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="-ml-3"
+                        onClick={() => {
+                            if (isOpenEditor) {
+                                void switchToNormalMode();
+                            } else {
+                                openAdvancedEditor();
+                            }
+                        }}
+                        disabled={isBusy}
+                    >
+                        {isOpenEditor ? '文字だけの編集に切り替える' : '高度な編集を開く（書式・画像・リンク）'}
+                    </Button>
+                )}
+            </Card>
 
             {visitorListSharing && (
-                <Alert tone="info" className="mt-4">
+                <Alert tone="info">
                     参加者一覧の共有が有効なため、送信する招待メールには「{VISITOR_LIST_SHARING_NOTICE}」と自動で記載されます。
                 </Alert>
             )}
 
-            <section className="mt-10 rounded-md border border-gray-200 bg-gray-50 p-5">
+            <Card as="section" aria-label="送信元の設定">
                 <CardHeader
-                    title="メール送信元設定"
-                    description="イベントごとにSMTP設定とFromを上書きできます。未設定の場合は既定の接続を利用します。"
+                    title="送信元の設定"
+                    description="このイベントのメールを、独自のSMTPサーバーとメールアドレスから送信できます。"
                 >
                     <Checkbox
                         checked={smtpSetting.enabled}
                         onChange={(e) => changeSmtpSetting('enabled', e.target.checked)}
                         disabled={isSmtpDisabled}
                     >
-                        カスタム設定を使用
+                        独自のSMTPサーバーを使う
                     </Checkbox>
                 </CardHeader>
 
@@ -460,7 +479,7 @@ export default function EventInvitationPage() {
                                 placeholder="smtp.example.com"
                             />
                         </Field>
-                        <div className="grid grid-cols-[2fr,1fr] items-end gap-3">
+                        <div className="grid grid-cols-[2fr_1fr] items-end gap-3">
                             <Field label="ポート">
                                 <Input
                                     type="number"
@@ -522,7 +541,7 @@ export default function EventInvitationPage() {
                         </Field>
                     </div>
                 ) : (
-                    <p className="mt-3 text-sm text-gray-600">カスタム設定を無効にすると、標準のサーバーから送信します。</p>
+                    <Message tone="muted" className="mt-3">Tap&apos;n出欠の標準のサーバーから送信します。</Message>
                 )}
 
                 {smtpError && <Message tone="error" className="mt-3">{smtpError}</Message>}
@@ -544,36 +563,21 @@ export default function EventInvitationPage() {
                     </Button>
                     {smtpState === 'saved' && <Message tone="success">保存しました</Message>}
                 </div>
-            </section>
+            </Card>
 
-            {/* フッター操作 */}
-            <footer className="mt-4 flex flex-wrap items-center gap-4">
+            <footer className="flex flex-wrap items-center gap-3">
                 {canEdit ? (
                     <>
                         <Button
                             variant="secondary"
-                            size="lg"
+
                             onClick={() => void handleSaveClick()}
                             disabled={isBusy || isMailDisabled}
                         >
-                            {saveState === 'saving' ? '保存中…' : '保存'}
+                            {saveState === 'saving' ? '保存中…' : '下書きを保存'}
                         </Button>
-                        <Button
-                            variant="ghostPrimary"
-                            size="lg"
-                            onClick={() => {
-                                if (isOpenEditor) {
-                                    void switchToNormalMode();
-                                } else {
-                                    openAdvancedEditor();
-                                }
-                            }}
-                            disabled={isBusy}
-                        >
-                            {isOpenEditor ? '通常モードに切り替える' : '高度な編集を開く'}
-                        </Button>
-                        <Button size="lg" onClick={handleSend} disabled={isBusy}>
-                            {isSending ? '送信中…' : 'メール送信'}
+                        <Button onClick={handleSend} disabled={isBusy}>
+                            {isSending ? '送信中…' : '保存して参加者に送信'}
                         </Button>
                         <div role="status">
                             {saveState === 'saved' && <Message tone="success">メールを保存しました</Message>}
@@ -582,13 +586,13 @@ export default function EventInvitationPage() {
                     </>
                 ) : (
                     <>
-                        <p className="text-gray-500">このメールは送付済みのため編集できません</p>
-                        <Button size="lg" onClick={handleSend} disabled={isSending}>
-                            {isSending ? '再送中…' : '再送'}
+                        <Message tone="muted">再送すると、参加者全員にもう一度メールが届きます。</Message>
+                        <Button onClick={handleSend} disabled={isSending}>
+                            {isSending ? '再送中…' : '招待メールを再送'}
                         </Button>
                     </>
                 )}
             </footer>
-        </MailPageFrame>
+        </Page>
     );
 }

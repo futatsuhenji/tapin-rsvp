@@ -12,14 +12,16 @@ import {
     removeAdministrator as removeAdministratorAction,
 } from './actions';
 import type { Administrator } from './actions';
+import { Page, PageHeader } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
-import { Button, ButtonLink } from '@/components/ui/button';
-import { Card, CardHeader, EmptyCard } from '@/components/ui/card';
-import { Input } from '@/components/ui/form';
+import { Button } from '@/components/ui/button';
+import { Card, CardHeader } from '@/components/ui/card';
+import { Field, Input } from '@/components/ui/form';
 import { Alert } from '@/components/ui/message';
 import { formatDateTime } from '@/utils/dateTime';
 
 import type { FetchState } from '@/utils/uiState';
+import type { FormEvent } from 'react';
 
 export default function AdministratorsPage() {
     const { groupId, eventId } = useParams<{ groupId: string; eventId: string }>();
@@ -46,7 +48,8 @@ export default function AdministratorsPage() {
         }
     };
 
-    const addAdministrator = async () => {
+    const addAdministrator = async (event: FormEvent) => {
+        event.preventDefault();
         if (!email.trim() || !groupId || !eventId) return;
         setMessage(null);
         setError(null);
@@ -68,8 +71,9 @@ export default function AdministratorsPage() {
         }
     };
 
-    const removeAdministrator = async (userId: string) => {
+    const removeAdministrator = async ({ id: userId, name }: Administrator) => {
         if (!groupId || !eventId) return;
+        if (!globalThis.confirm(`${name} さんを管理者から外しますか？`)) return;
         setRemovingId(userId);
         setError(null);
         setMessage(null);
@@ -95,130 +99,80 @@ export default function AdministratorsPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [groupId, eventId]);
 
-    const owner = administrators.find((admin) => admin.role === 'owner');
-    const delegates = administrators.filter((admin) => admin.role === 'admin');
-
     return (
-        <div className="min-h-screen bg-slate-50">
-            <div className="bg-gradient-to-r from-slate-900 via-indigo-800 to-sky-700 text-white">
-                <div className="mx-auto flex max-w-5xl flex-col gap-3 px-6 py-10">
-                    <p className="text-sm font-semibold tracking-wide text-sky-100">Admin Console</p>
-                    <h1 className="text-3xl font-bold leading-tight">イベント管理者の設定</h1>
-                    <p className="max-w-3xl text-slate-100">オーナーに加えて複数の管理者を招待できます。メールアドレスで追加し、必要に応じて権限を整理してください。</p>
-                    <div className="mt-2 flex flex-wrap gap-3">
-                        <ButtonLink href={`/event/${groupId}/${eventId}`}>イベントページを見る</ButtonLink>
-                    </div>
-                </div>
-            </div>
+        <Page width="3xl" className="space-y-6">
+            <PageHeader
+                title="管理者"
+                description="管理者は、参加者の管理やメールの送信、当日の受付など、このイベントの管理画面をすべて利用できます。"
+            />
 
-            <div className="mx-auto -mt-8 flex max-w-5xl flex-col gap-6 px-6 pb-12">
-                <Card as="section">
-                    <CardHeader
-                        title="管理者を招待"
-                        description="メールアドレスを入力すると既存ユーザーを管理者として追加します。"
-                    >
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={loadAdministrators}
-                            disabled={fetchState === 'loading'}
-                        >
-                            最新の状態を取得
+            {message && <Alert tone="success" role="status">{message}</Alert>}
+            {error && (
+                <Alert tone="error" className="flex flex-wrap items-center justify-between gap-3">
+                    {error}
+                    {fetchState === 'error' && (
+                        <Button variant="secondary" size="sm" onClick={() => void loadAdministrators()}>
+                            もう一度読み込む
                         </Button>
-                    </CardHeader>
-                    <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+                    )}
+                </Alert>
+            )}
+
+            <Card as="section">
+                <CardHeader title="管理者を追加" description="Tap'n出欠を利用したことがある方のメールアドレスを入力してください。" />
+                <form onSubmit={addAdministrator} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+                    <Field label="メールアドレス" className="flex-1">
                         <Input
                             type="email"
+                            required
                             value={email}
-                            onChange={(e) => setEmail(e.target.value)}
+                            onChange={(event) => setEmail(event.target.value)}
                             placeholder="user@example.com"
-                            aria-label="メールアドレス"
                             disabled={busy}
                         />
-                        <Button onClick={addAdministrator} disabled={busy || !email.trim()} className="whitespace-nowrap">
-                            {fetchState === 'loading' ? '処理中…' : '管理者に追加'}
-                        </Button>
-                    </div>
-                    {message && <Alert tone="success" className="mt-3">{message}</Alert>}
-                    {error && <Alert tone="error" className="mt-3">{error}</Alert>}
-                </Card>
+                    </Field>
+                    <Button type="submit" disabled={busy || !email.trim()}>管理者に追加</Button>
+                </form>
+            </Card>
 
-                <section className="space-y-4">
-                    <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-semibold tracking-wide text-slate-700">現在の管理者</h3>
-                        <span className="text-xs text-slate-500">合計 {administrators.length} 名</span>
-                    </div>
-
-                    {fetchState === 'loading' && administrators.length === 0 ? (
-                        <div className="grid gap-3 sm:grid-cols-2">
-                            {Array.from({ length: 2 }).map((_, index) => (
-                                <Card key={index} className="animate-pulse p-4">
-                                    <div className="h-4 w-32 rounded bg-slate-200" />
-                                    <div className="mt-2 h-3 w-24 rounded bg-slate-100" />
-                                    <div className="mt-4 h-8 w-full rounded bg-slate-100" />
-                                </Card>
-                            ))}
-                        </div>
-                    // eslint-disable-next-line sonarjs/no-nested-conditional
-                    ) : (administrators.length === 0 ? (
-                        <EmptyCard>まだ管理者がいません。メールアドレスを入力して追加してください。</EmptyCard>
-                    ) : (
-                        <div className="grid gap-3 sm:grid-cols-2">
-                            {owner && (
-                                <AdminCard
-                                    key={owner.id}
-                                    admin={owner}
-                                    onRemove={null}
-                                    disabled={busy}
-                                />
-                            )}
-                            {delegates.map((admin) => (
-                                <AdminCard
-                                    key={admin.id}
-                                    admin={admin}
-                                    onRemove={() => removeAdministrator(admin.id)}
-                                    disabled={busy && removingId !== admin.id}
-                                    removing={removingId === admin.id}
-                                />
-                            ))}
-                        </div>
-                    ))}
-                </section>
-            </div>
-        </div>
-    );
-}
-
-function AdminCard({
-    admin,
-    onRemove,
-    disabled,
-    removing,
-}: {
-    admin: Administrator;
-    onRemove: (() => void) | null;
-    disabled?: boolean;
-    removing?: boolean;
-}) {
-    return (
-        <Card className="p-5">
-            <div className="flex items-start justify-between gap-3">
-                <div>
-                    <p className="text-base font-semibold text-gray-900">{admin.name}</p>
-                    <p className="text-sm text-gray-600">{admin.email}</p>
-                </div>
-                <Badge tone={admin.role === 'owner' ? 'amber' : 'indigo'}>
-                    {admin.role === 'owner' ? 'オーナー' : '管理者'}
-                </Badge>
-            </div>
-            <div className="mt-3 flex items-center justify-between text-xs text-gray-500">
-                <span>追加日: {formatDateTime(admin.addedAt, '作成時に自動付与')}</span>
-                {onRemove && (
-                    <Button variant="danger" size="xs" onClick={onRemove} disabled={disabled}>
-                        {removing ? '削除中…' : '権限を外す'}
-                    </Button>
+            <Card as="section">
+                <CardHeader title={administrators.length > 0 ? `現在の管理者（${administrators.length} 名）` : '現在の管理者'} />
+                {administrators.length === 0 ? (
+                    <p className="mt-4 text-sm text-muted-foreground">
+                        {fetchState === 'loading' ? '読み込んでいます…' : '管理者を表示できません。'}
+                    </p>
+                ) : (
+                    <ul className="mt-3 divide-y">
+                        {administrators.map((administrator) => (
+                            <li key={administrator.id} className="flex items-center justify-between gap-4 py-3">
+                                <div className="min-w-0">
+                                    <p className="font-bold wrap-anywhere">
+                                        {administrator.name}
+                                        {administrator.role === 'owner' && <Badge className="ml-2">オーナー</Badge>}
+                                    </p>
+                                    <p className="text-sm text-muted-foreground wrap-anywhere">{administrator.email}</p>
+                                    {administrator.addedAt && (
+                                        <p className="mt-0.5 text-xs text-muted-foreground">
+                                            {formatDateTime(administrator.addedAt)} に追加
+                                        </p>
+                                    )}
+                                </div>
+                                {administrator.role !== 'owner' && (
+                                    <Button
+                                        variant="danger"
+                                        size="xs"
+                                        aria-label={`${administrator.name} さんを管理者から外す`}
+                                        onClick={() => void removeAdministrator(administrator)}
+                                        disabled={busy}
+                                    >
+                                        {removingId === administrator.id ? '処理中…' : '管理者から外す'}
+                                    </Button>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
                 )}
-            </div>
-        </Card>
+            </Card>
+        </Page>
     );
 }

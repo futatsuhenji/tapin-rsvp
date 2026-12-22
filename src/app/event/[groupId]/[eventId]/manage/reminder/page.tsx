@@ -8,11 +8,11 @@ import { useParams } from 'next/navigation';
 
 import { getReminderStatus, sendReminder } from './actions';
 import type { ReminderStatus } from './actions';
-import { PageContainer, PageHeader, PageMessage } from '@/components/page';
+import { Page, PageHeader, PageMessage } from '@/components/page';
 import { Button } from '@/components/ui/button';
-import { Card, StatCard } from '@/components/ui/card';
+import { Card, Fact, Facts } from '@/components/ui/card';
 import { Field, Textarea } from '@/components/ui/form';
-import { Alert, Message } from '@/components/ui/message';
+import { Alert } from '@/components/ui/message';
 import { formatDateTime } from '@/utils/dateTime';
 
 import type { FetchState } from '@/utils/uiState';
@@ -58,63 +58,62 @@ export default function ReminderPage() {
         }
     };
 
-    if (fetchState === 'loading' && !status) {
-        return <PageMessage>読込中…</PageMessage>;
-    }
-
-    if (fetchState === 'error' || !status) {
-        return <PageMessage>データ取得に失敗しました。</PageMessage>;
+    if (!status) {
+        return fetchState === 'error'
+            ? <PageMessage onRetry={() => void load()}>リマインドの対象を取得できませんでした。</PageMessage>
+            : <PageMessage>リマインドの対象を読み込んでいます…</PageMessage>;
     }
 
     const canSend = !status.unavailableReason && status.targets > 0 && !isSending;
+    const sendLabel = status.targets > 0 ? `${status.targets} 名にリマインドを送信` : '送信対象がいません';
 
     return (
-        <PageContainer width="3xl">
-            <PageHeader className="mb-6" label="リマインド送信" title="未回答者へのリマインド" />
+        <Page width="3xl" className="space-y-6">
+            <PageHeader
+                title="未回答者へのリマインド"
+                description="招待メールを送信済みで、まだ回答していない参加者にメールを送ります。メールには、イベントの情報と出席・欠席の回答ボタンが入ります。"
+            />
 
-            <Card as="section" className="space-y-4">
-                <p className="text-sm text-gray-700">
-                    招待メールを送信済みで、まだ出欠を回答していない参加者に、
-                    ワンクリックで回答できるボタン付きのリマインドメールを送信します。
-                </p>
-                <div className="grid gap-4 sm:grid-cols-2">
-                    <StatCard label="送信対象（未回答）" value={`${status.targets} 名`} />
-                    <StatCard
-                        label="回答期限"
-                        value={formatDateTime(status.registrationEndsAt, '未設定')}
-                        valueClassName="text-lg"
-                    />
-                </div>
+            {fetchState === 'error' && <Alert tone="error">最新の対象者数を取得できませんでした。</Alert>}
+            {status.unavailableReason && (
+                <Alert tone="warn">{status.unavailableReason}ため、リマインドを送信できません。</Alert>
+            )}
 
-                {status.unavailableReason && (
-                    <Alert tone="warn">{status.unavailableReason}ため、リマインドを送信できません。</Alert>
-                )}
+            <Card as="section" aria-label="リマインドの送信">
+                <Facts className="sm:grid-cols-2">
+                    <Fact label="送信対象（未回答）" value={`${status.targets} 名`} className="text-2xl">
+                        <Button
+                            variant="ghost"
+                            size="xs"
+                            className="-ml-2.5"
+                            onClick={() => void load()}
+                            disabled={isSending || fetchState === 'loading'}
+                        >
+                            {fetchState === 'loading' ? '更新中…' : '最新の人数に更新'}
+                        </Button>
+                    </Fact>
+                    <Fact label="回答期限" value={formatDateTime(status.registrationEndsAt, '未設定')} />
+                </Facts>
 
-                <Field
-                    label="追加メッセージ（任意）"
-                    hint="リマインドメールには、イベント名・日時・場所・回答期限と、出席／欠席のボタンが記載されます。"
-                >
+                <Field label="追加メッセージ（任意）" className="mt-6">
                     <Textarea
                         value={message}
                         onChange={(event) => setMessage(event.target.value)}
                         rows={5}
                         maxLength={2000}
-                        disabled={isSending}
+                        disabled={isSending || Boolean(status.unavailableReason)}
                         placeholder="例: 会場の準備のため、今週中のご回答にご協力ください。"
                     />
                 </Field>
 
-                {result && <Message tone={result.ok ? 'success' : 'error'}>{result.message}</Message>}
+                {result && (
+                    <Alert tone={result.ok ? 'success' : 'error'} role="status" className="mt-4">{result.message}</Alert>
+                )}
 
-                <div className="flex flex-wrap items-center gap-3">
-                    <Button onClick={() => void handleSend()} disabled={!canSend}>
-                        {isSending ? '送信中…' : 'リマインドを送信'}
-                    </Button>
-                    <Button variant="secondary" onClick={() => void load()} disabled={isSending}>
-                        対象者数を更新
-                    </Button>
-                </div>
+                <Button className="mt-6" onClick={() => void handleSend()} disabled={!canSend}>
+                    {isSending ? '送信中…' : sendLabel}
+                </Button>
             </Card>
-        </PageContainer>
+        </Page>
     );
 }
