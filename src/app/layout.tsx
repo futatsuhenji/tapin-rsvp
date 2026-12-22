@@ -2,17 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import { BIZ_UDPGothic } from 'next/font/google';
+
+import SiteHeader from '@/components/siteHeader';
 
 import './globals.css';
 
-const geistSans = Geist({
-    variable: '--font-geist-sans',
-    subsets: ['latin'],
-});
-
-const geistMono = Geist_Mono({
-    variable: '--font-geist-mono',
+const bodyFont = BIZ_UDPGothic({
+    variable: '--font-body',
+    weight: ['400', '700'],
     subsets: ['latin'],
 });
 
@@ -27,19 +25,10 @@ export default function RootLayout({
     children: React.ReactNode;
 }>) {
     return (
-        <html lang="ja">
-            <body
-                className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-            >
-                <div
-                    style={{
-                        minHeight: '90vh',
-                        backgroundColor: '#f5f7fa',
-                        color: '#111111',
-                    }}
-                >
-                    {children}
-                </div>
+        <html lang="ja" className={bodyFont.variable}>
+            <body className="font-sans antialiased">
+                <SiteHeader />
+                {children}
             </body>
         </html>
     );
