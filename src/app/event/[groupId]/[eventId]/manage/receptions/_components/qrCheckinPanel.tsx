@@ -77,13 +77,13 @@ function ScanResultContent({ result, onRequestFullPayment }: {
     const hasUnpaidFee = attendee.feeAmount !== null && attendee.feePaid < attendee.feeAmount;
     return (
         <>
-            <p className="text-sm font-semibold text-gray-900">
+            <p className="font-bold">
                 {result.kind === 'already' ? '受付済み: ' : '受付しました: '}
                 {attendee.name}
             </p>
-            <p className="text-xs text-gray-600">事前回答: {RECEPTION_ATTENDANCE_LABELS[attendee.response]}{fee}</p>
+            <p className="text-sm">事前回答: {RECEPTION_ATTENDANCE_LABELS[attendee.response]}{fee}</p>
             {hasUnpaidFee && (
-                <Button variant="accent" size="xs" onClick={() => onRequestFullPayment(attendee)} className="mt-2">
+                <Button variant="secondary" size="xs" onClick={() => onRequestFullPayment(attendee)} className="mt-2">
                     会費を全額徴収
                 </Button>
             )}
@@ -142,10 +142,10 @@ export default function QrCheckinPanel({ groupId, eventId, onCheckedIn, onReques
     }, [groupId, eventId, onCheckedIn, pushResult]);
 
     return (
-        <Card as="section" className="mt-6 p-4">
+        <Card as="section" aria-label="QRコードで受付">
             <CardHeader
                 title="QRコードで受付"
-                description="参加者がイベントページに表示する受付用QRコードを、カメラで続けて読み取れます。"
+                description="カメラを開いたまま、何人でも続けて受付できます。"
             >
                 <Button variant={open ? 'secondary' : 'primary'} onClick={() => setOpen((previous) => !previous)}>
                     {open ? 'カメラを停止' : 'カメラで読み取る'}

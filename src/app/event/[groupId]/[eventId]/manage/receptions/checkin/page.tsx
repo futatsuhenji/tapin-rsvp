@@ -8,9 +8,9 @@ import { useParams, useSearchParams } from 'next/navigation';
 
 import { checkinByCode, updateReception } from '../actions';
 import type { Attendee } from '../actions';
-import { PageContainer, PageHeader } from '@/components/page';
+import { Page, PageHeader } from '@/components/page';
 import { Button, ButtonLink } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Card, Fact, Facts } from '@/components/ui/card';
 import { Alert, Message } from '@/components/ui/message';
 import { RECEPTION_ATTENDANCE_LABELS } from '@/utils/attendanceLabels';
 import { formatDateTime } from '@/utils/dateTime';
@@ -77,64 +77,74 @@ export default function ReceptionCheckinPage() {
     };
 
     return (
-        <PageContainer width="xl">
-            <PageHeader className="mb-6" label="QRコードで受付" title="受付" />
+        <Page width="xl" className="space-y-6">
+            <PageHeader title="QRコードで受付" />
 
-            {result.state === 'loading' && (
-                <Card className="text-gray-600">受付しています…</Card>
-            )}
+            <div role="status">
+                {result.state === 'loading' && <Card className="text-muted-foreground">受付しています…</Card>}
 
-            {result.state === 'error' && (
-                <Alert tone="error" className="p-6 text-base">{result.message}</Alert>
-            )}
+                {result.state === 'error' && (
+                    <Alert tone="error" className="p-6 text-base">
+                        <p className="font-bold">受付できませんでした</p>
+                        <p>{result.message}</p>
+                    </Alert>
+                )}
 
-            {result.state === 'done' && (
-                <Alert tone={result.alreadyCheckedIn ? 'warn' : 'success'} className="p-6">
-                    <p className="font-semibold">
-                        {result.alreadyCheckedIn
-                            ? `既に受付済みです（${formatDateTime(result.attendee.receptionUpdatedAt, '-', { year: undefined })}）`
-                            : '受付しました'}
-                    </p>
-                    <p className="mt-2 text-2xl font-semibold text-gray-900">{result.attendee.name}</p>
-                    <p className="text-sm text-gray-600">{result.attendee.email}</p>
-                    <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                        <div>
-                            <dt className="text-gray-500">事前回答</dt>
-                            <dd className="font-medium text-gray-900">{RECEPTION_ATTENDANCE_LABELS[result.attendee.response]}</dd>
-                        </div>
-                        <div>
-                            <dt className="text-gray-500">会費</dt>
-                            <dd className="font-medium text-gray-900">
-                                {result.attendee.feeAmount === null
+                {result.state === 'done' && (
+                    <Card>
+                        <Alert tone={result.alreadyCheckedIn ? 'warn' : 'success'} className="text-base font-bold">
+                            {result.alreadyCheckedIn
+                                ? `既に受付済みです（${formatDateTime(result.attendee.receptionUpdatedAt, '-', { year: undefined })}）`
+                                : '受付しました'}
+                        </Alert>
+                        <p className="mt-5 text-3xl font-bold wrap-anywhere">{result.attendee.name}</p>
+                        <p className="mt-1 text-sm text-muted-foreground wrap-anywhere">{result.attendee.email}</p>
+                        <Facts className="mt-5 grid-cols-2">
+                            <Fact label="事前回答" value={RECEPTION_ATTENDANCE_LABELS[result.attendee.response]} />
+                            <Fact
+                                label="会費（徴収済み / 設定額）"
+                                value={result.attendee.feeAmount === null
                                     ? '未設定'
                                     : [
                                         `${result.attendee.feePaid.toLocaleString()} /`,
                                         `${result.attendee.feeAmount.toLocaleString()} 円`,
                                     ].join(' ')}
-                            </dd>
-                        </div>
-                    </dl>
-                    {result.attendee.comment && (
-                        <Message className="mt-3 whitespace-pre-wrap">コメント: {result.attendee.comment}</Message>
-                    )}
-                    {result.attendee.feeAmount !== null && result.attendee.feePaid < result.attendee.feeAmount && (
-                        <Button
-                            variant="accent"
-                            onClick={() => void collectFee(result.attendee)}
-                            disabled={isCollecting}
-                            className="mt-4"
-                        >
-                            {isCollecting ? '更新中…' : '会費を全額徴収済みにする'}
-                        </Button>
-                    )}
-                    {feeMessage && <Message className="mt-2">{feeMessage}</Message>}
-                </Alert>
-            )}
+                            />
+                        </Facts>
+                        {result.attendee.comment && (
+                            <Facts className="mt-4">
+                                <Fact
+                                    label="コメント"
+                                    value={result.attendee.comment}
+                                    className="font-normal whitespace-pre-wrap"
+                                />
+                            </Facts>
+                        )}
+                        {result.attendee.feeAmount !== null && result.attendee.feePaid < result.attendee.feeAmount && (
+                            <Button
+                                size="lg"
+                                onClick={() => void collectFee(result.attendee)}
+                                disabled={isCollecting}
+                                className="mt-6 w-full"
+                            >
+                                {isCollecting
+                                    ? '更新中…'
+                                    : `会費の残り ${(result.attendee.feeAmount - result.attendee.feePaid).toLocaleString()} 円を徴収済みにする`}
+                            </Button>
+                        )}
+                        {feeMessage && <Message className="mt-3">{feeMessage}</Message>}
+                    </Card>
+                )}
+            </div>
 
-            <p className="mt-6 text-sm text-gray-600">続けて受付する場合は、次の参加者のQRコードを読み取ってください。</p>
-            <ButtonLink href={`/event/${groupId}/${eventId}/manage/receptions`} size="sm" className="mt-3">
-                当日出欠管理へ
-            </ButtonLink>
-        </PageContainer>
+            <div>
+                <p className="text-sm text-muted-foreground">
+                    続けて受付する場合は、次の参加者のQRコードを読み取ってください。
+                </p>
+                <ButtonLink href={`/event/${groupId}/${eventId}/manage/receptions`} size="sm" className="mt-3">
+                    受付の一覧へ
+                </ButtonLink>
+            </div>
+        </Page>
     );
 }

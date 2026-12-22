@@ -9,14 +9,14 @@ import { useParams } from 'next/navigation';
 import { getReceptionData, updateReception } from './actions';
 import type { Attendee, AttendanceStatus, ReceptionData } from './actions';
 import QrCheckinPanel from './_components/qrCheckinPanel';
-import { PageContainer, PageHeader, PageMessage } from '@/components/page';
+import { Page, PageHeader, PageMessage } from '@/components/page';
 import { AttendanceBadge, Badge } from '@/components/ui/badge';
 import { Button, ButtonLink } from '@/components/ui/button';
-import { Card, StatCard } from '@/components/ui/card';
+import { Card, EmptyState } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/form';
-import { Message } from '@/components/ui/message';
+import { Alert, Message } from '@/components/ui/message';
 import { Modal } from '@/components/ui/modal';
-import { Table } from '@/components/ui/table';
+import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { ATTENDANCE_LABELS } from '@/utils/attendanceLabels';
 import { formatDateTime } from '@/utils/dateTime';
 
@@ -33,7 +33,7 @@ const CHECK_FILTER_OPTIONS: ReadonlyArray<{ value: CheckFilter; label: string }>
 ];
 
 const RESPONSE_FILTER_OPTIONS: ReadonlyArray<{ value: ResponseFilter; label: string }> = [
-    { value: 'all', label: '指定なし' },
+    { value: 'all', label: 'すべて' },
     ...(Object.keys(ATTENDANCE_LABELS) as AttendanceStatus[])
         .map((value) => ({ value, label: ATTENDANCE_LABELS[value] })),
 ];
@@ -53,7 +53,7 @@ export default function ReceptionManagePage() {
     const [partialInputs, setPartialInputs] = useState<Record<string, string>>({});
     const [partialErrors, setPartialErrors] = useState<Record<string, string>>({});
     const [confirming, setConfirming] = useState<{ attendee: Attendee; amount: number; label: string } | null>(null);
-    const [actionMessage, setActionMessage] = useState('');
+    const [actionResult, setActionResult] = useState<{ ok: boolean; message: string } | null>(null);
 
     const load = async () => {
         if (!groupId || !eventId) return;
@@ -134,7 +134,7 @@ export default function ReceptionManagePage() {
         }
 
         setPayingId(attendee.id);
-        setActionMessage('');
+        setActionResult(null);
         setPartialErrors((previous) => ({ ...previous, [attendee.id]: '' }));
         try {
             const result = await updateReception(groupId, eventId, {
@@ -144,108 +144,103 @@ export default function ReceptionManagePage() {
             });
 
             if (!result.ok) {
-                setActionMessage(result.message);
+                setActionResult({ ok: false, message: result.message });
                 return;
             }
 
             updateAttendee(result.data);
-            setActionMessage(message.success);
+            setActionResult({ ok: true, message: message.success });
             setPartialEditingId(null);
             setConfirming(null);
         } catch (e) {
             console.error(e);
-            setActionMessage('会費の更新に失敗しました');
+            setActionResult({ ok: false, message: '会費の更新に失敗しました' });
         } finally {
             setPayingId(null);
-            setTimeout(() => setActionMessage(''), 1600);
         }
     };
 
     const toggleReception = async (attendeeId: string, next: boolean) => {
         if (!groupId || !eventId) return;
         setUpdatingId(attendeeId);
-        setActionMessage('');
+        setActionResult(null);
         try {
             const result = await updateReception(groupId, eventId, { userId: attendeeId, isRecepted: next });
 
             if (!result.ok) {
-                setActionMessage(result.message);
+                setActionResult({ ok: false, message: result.message });
                 return;
             }
 
             updateAttendee(result.data);
-            setActionMessage(next ? '受付済みにしました' : '受付を取り消しました');
+            setActionResult({ ok: true, message: `${result.data.name} さん${next ? 'を受付済みにしました' : 'の受付を取り消しました'}` });
         } catch (e) {
             console.error(e);
-            setActionMessage('更新に失敗しました');
+            setActionResult({ ok: false, message: '更新に失敗しました' });
         } finally {
             setUpdatingId(null);
-            setTimeout(() => setActionMessage(''), 1600);
         }
     };
 
     const handleFullPayment = (attendee: Attendee) => {
         if (attendee.feeAmount === null) {
-            setActionMessage('会費が未設定のため徴収できません');
+            setActionResult({ ok: false, message: '会費が未設定のため徴収できません' });
             return;
         }
         setConfirming({ attendee, amount: attendee.feeAmount, label: '全額徴収' });
     };
 
-    if (fetchState === 'loading') {
-        return <PageMessage>読み込み中です…</PageMessage>;
+    if (!data) {
+        return fetchState === 'error'
+            ? <PageMessage onRetry={() => void load()}>{fetchError}</PageMessage>
+            : <PageMessage>受付の状況を読み込んでいます…</PageMessage>;
     }
 
-    if (fetchState === 'error' || !data) {
-        return <PageMessage>{fetchError || 'データを取得できませんでした'}</PageMessage>;
-    }
+    const openPartialEditor = (attendee: Attendee) => {
+        setPartialEditingId(attendee.id);
+        setPartialInputs((previous) => ({
+            ...previous,
+            [attendee.id]: previous[attendee.id] ?? (attendee.feePaid > 0 ? attendee.feePaid.toString() : ''),
+        }));
+        setPartialErrors((previous) => ({ ...previous, [attendee.id]: '' }));
+    };
+
+    const confirmPartialPayment = (attendee: Attendee) => {
+        const parsed = Number.parseInt((partialInputs[attendee.id] ?? '').trim(), 10);
+        if (Number.isNaN(parsed)) {
+            setPartialErrors((previous) => ({ ...previous, [attendee.id]: '数値を入力してください' }));
+            return;
+        }
+        setConfirming({ attendee, amount: parsed, label: '一部徴収' });
+    };
 
     return (
         <>
-            <PageContainer width="6xl" className="py-8">
+            <Page width="6xl" className="space-y-6">
                 <PageHeader
-                    className="mb-6"
-                    label="当日出欠管理"
-                    title={data.event.name}
-                    description={(
-                        <>
-                            <p>会場: {data.event.place || '未設定'}</p>
-                            <p>参加者がイベントページに表示する受付用QRコードを、スマートフォンのカメラで読み取ると受付できます。</p>
-                        </>
-                    )}
+                    title="当日受付"
+                    description={<p>参加者がイベントページに表示するQRコードを読み取るか、一覧から受付してください。</p>}
                     actions={(
                         <>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => void load()}
+                                disabled={fetchState === 'loading'}
+                            >
+                                {fetchState === 'loading' ? '更新中…' : '最新の状態に更新'}
+                            </Button>
                             <ButtonLink href={`/event/${groupId}/${eventId}/register`} size="sm">
-                                新規会員登録ページ
+                                当日参加の登録ページ
                             </ButtonLink>
-                            <ButtonLink href={`/event/${groupId}/${eventId}`} size="sm">イベントページへ</ButtonLink>
                         </>
                     )}
                 />
+                {fetchState === 'error' && (
+                    <Alert tone="error">最新の状態を取得できませんでした。前回取得した内容を表示しています。</Alert>
+                )}
 
-                <section className="grid gap-4 sm:grid-cols-3">
-                    <StatCard label="登録済み" value={`${data.reception.total} 名`}>
-                        招待済み / 参加予定
-                    </StatCard>
-                    <StatCard label="受付済み" value={`${data.reception.checkedIn} 名`} tone="success">
-                        当日チェックイン完了
-                    </StatCard>
-                    <StatCard label="未受付" value={`${data.reception.pending} 名`} tone="warn">
-                        まだ来場が確認できていません
-                    </StatCard>
-                </section>
-
-                <section className="mt-4 grid gap-4 sm:grid-cols-3">
-                    <StatCard label="会費合計" value={`${data.fee.totalDue.toLocaleString()} 円`}>
-                        設定されている会費の合計
-                    </StatCard>
-                    <StatCard label="徴収済み" value={`${data.fee.totalPaid.toLocaleString()} 円`} tone="success">
-                        受領が記録された金額
-                    </StatCard>
-                    <StatCard label="未収" value={`${data.fee.remaining.toLocaleString()} 円`} tone="warn">
-                        残り徴収予定
-                    </StatCard>
-                </section>
+                <ReceptionProgress reception={data.reception} fee={data.fee} />
 
                 <QrCheckinPanel
                     groupId={groupId}
@@ -254,192 +249,267 @@ export default function ReceptionManagePage() {
                     onRequestFullPayment={handleFullPayment}
                 />
 
-                <Card as="section" className="mt-6 p-4">
-                    <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                        <div className="flex flex-1 flex-col gap-3 sm:flex-row">
-                            <Field label="検索" className="sm:w-1/2">
-                                <Input
-                                    type="text"
-                                    value={searchText}
-                                    onChange={(event) => setSearchText(event.target.value)}
-                                    placeholder="名前・メールで絞り込み"
-                                />
-                            </Field>
-                            <FilterButtons
-                                label="受付ステータス"
-                                options={CHECK_FILTER_OPTIONS}
-                                selected={checkFilter}
-                                onSelect={setCheckFilter}
+                <Card as="section" aria-label="参加者の一覧">
+                    <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
+                        <Field label="名前・メールアドレスで探す" className="lg:w-72">
+                            <Input
+                                type="search"
+                                value={searchText}
+                                onChange={(event) => setSearchText(event.target.value)}
                             />
-                            <FilterButtons
-                                label="事前回答"
-                                options={RESPONSE_FILTER_OPTIONS}
-                                selected={responseFilter}
-                                onSelect={setResponseFilter}
-                            />
-                        </div>
-                        <Button variant="secondary" size="sm" onClick={() => void load()}>最新の状態を取得</Button>
+                        </Field>
+                        <FilterButtons
+                            label="受付"
+                            options={CHECK_FILTER_OPTIONS}
+                            selected={checkFilter}
+                            onSelect={setCheckFilter}
+                        />
+                        <FilterButtons
+                            label="事前回答"
+                            options={RESPONSE_FILTER_OPTIONS}
+                            selected={responseFilter}
+                            onSelect={setResponseFilter}
+                        />
                     </div>
-                    {actionMessage && <Message className="mt-3">{actionMessage}</Message>}
-                </Card>
+                    <div role="status" className="sticky top-0 z-10">
+                        {actionResult && (
+                            <Alert tone={actionResult.ok ? 'success' : 'error'} className="mt-4">
+                                {actionResult.message}
+                            </Alert>
+                        )}
+                    </div>
 
-                <Table
-                    headers={['参加者', 'メール', '事前回答', '更新', '会費', '受付']}
-                    className="mt-4 rounded-lg shadow-sm"
-                    tableClassName="min-w-[1080px]"
-                >
-                    {filteredAttendees.length === 0 && (
-                        <tr>
-                            <td className="px-4 py-6 text-center text-gray-500" colSpan={6}>
-                                対象の参加者がいません。
-                            </td>
-                        </tr>
-                    )}
-                    {filteredAttendees.map((attendee) => (
-                        <tr key={attendee.id} className="hover:bg-gray-50">
-                            <td className="px-4 py-3 font-medium text-gray-900">{attendee.name}</td>
-                            <td className="px-4 py-3 text-gray-700">{attendee.email}</td>
-                            <td className="px-4 py-3">
-                                <AttendanceBadge status={attendee.response} />
-                                {attendee.comment && (
-                                    <p className="mt-1 text-xs text-gray-500 truncate" title={attendee.comment}>{attendee.comment}</p>
-                                )}
-                            </td>
-                            <td className="px-4 py-3 text-gray-600">
-                                <div className="text-xs">{formatDateTime(attendee.updatedAt)}</div>
-                                {attendee.receptionUpdatedAt && (
-                                    <div className="text-[11px] text-gray-500">受付: {formatDateTime(attendee.receptionUpdatedAt)}</div>
-                                )}
-                            </td>
-                            <td className="px-4 py-3">
-                                <div className="space-y-2">
-                                    <div className="flex items-center gap-3">
-                                        <div>
-                                            <p className="text-sm font-semibold text-gray-900">{attendee.feeAmount !== null ? `${attendee.feeAmount.toLocaleString()} 円` : '未設定'}</p>
-                                            <p className="text-xs text-gray-600">{attendee.feePaid > 0 ? `徴収済み ${attendee.feePaid.toLocaleString()} 円` : '未徴収'}</p>
-                                        </div>
-                                        <div className="flex flex-wrap gap-2">
-                                            {(attendee.feeAmount === null || attendee.feePaid !== attendee.feeAmount) && (
-                                                <>
+                    <div className="mt-5">
+                        {filteredAttendees.length === 0 ? (
+                            <EmptyState title={data.attendees.length === 0 ? '参加者がいません' : '条件に合う参加者がいません'}>
+                                {data.attendees.length > 0 && '検索の文字や絞り込みを変えてください。'}
+                            </EmptyState>
+                        ) : (
+                            <Table headers={['参加者', '事前回答', '会費', '受付']}>
+                                {filteredAttendees.map((attendee) => (
+                                    <TableRow key={attendee.id}>
+                                        <TableCell>
+                                            <p className="font-bold wrap-anywhere">{attendee.name}</p>
+                                            <p className="text-muted-foreground wrap-anywhere">{attendee.email}</p>
+                                        </TableCell>
+                                        <TableCell label="事前回答">
+                                            <AttendanceBadge status={attendee.response} />
+                                            {attendee.comment && (
+                                                <p className="mt-1 max-w-xs whitespace-pre-wrap wrap-anywhere">{attendee.comment}</p>
+                                            )}
+                                        </TableCell>
+                                        <TableCell label="会費">
+                                            <FeeStatus attendee={attendee} />
+                                            {attendee.feeAmount !== null && attendee.feePaid !== attendee.feeAmount && (
+                                                <div className="mt-2 flex flex-wrap gap-2">
                                                     <Button
-                                                        variant="accent"
-                                                        size="sm"
+                                                        variant="secondary"
+                                                        size="xs"
                                                         onClick={() => handleFullPayment(attendee)}
-                                                        disabled={payingId === attendee.id || attendee.feeAmount === null}
+                                                        disabled={payingId === attendee.id}
                                                     >
                                                         {payingId === attendee.id ? '更新中…' : '全額徴収'}
                                                     </Button>
                                                     <Button
-                                                        variant="secondary"
-                                                        size="sm"
-                                                        onClick={() => {
-                                                            setPartialEditingId(attendee.id);
-                                                            setPartialInputs((previous) => ({ ...previous, [attendee.id]: previous[attendee.id] ?? (attendee.feePaid > 0 ? attendee.feePaid.toString() : '') }));
-                                                            setPartialErrors((previous) => ({ ...previous, [attendee.id]: '' }));
-                                                        }}
+                                                        variant="ghost"
+                                                        size="xs"
+                                                        aria-expanded={partialEditingId === attendee.id}
+                                                        onClick={() => openPartialEditor(attendee)}
                                                     >
                                                         一部徴収
                                                     </Button>
-                                                </>
+                                                </div>
                                             )}
-                                        </div>
-                                    </div>
-                                    {partialEditingId === attendee.id && (
-                                        <div className="space-y-2 rounded-md border border-gray-200 bg-gray-50 p-3">
-                                            <Field label="徴収額 (円)">
-                                                <Input
-                                                    type="number"
-                                                    min={0}
-                                                    max={attendee.feeAmount ?? undefined}
+                                            {partialEditingId === attendee.id && (
+                                                <PartialPaymentForm
+                                                    attendee={attendee}
                                                     value={partialInputs[attendee.id] ?? ''}
-                                                    onChange={(event) => setPartialInputs((previous) => ({ ...previous, [attendee.id]: event.target.value }))}
-                                                    placeholder={attendee.feeAmount !== null ? `最大 ${attendee.feeAmount.toLocaleString()} 円` : '金額を入力'}
-                                                />
-                                            </Field>
-                                            {partialErrors[attendee.id] && (
-                                                <Message tone="error">{partialErrors[attendee.id]}</Message>
-                                            )}
-                                            <div className="flex flex-wrap gap-2">
-                                                <Button
-                                                    size="sm"
-                                                    onClick={() => {
-                                                        const parsed = Number.parseInt((partialInputs[attendee.id] ?? '').trim(), 10);
-                                                        if (Number.isNaN(parsed)) {
-                                                            setPartialErrors((previous) => ({ ...previous, [attendee.id]: '数値を入力してください' }));
-                                                            return;
-                                                        }
-                                                        setConfirming({ attendee, amount: parsed, label: '一部徴収' });
-                                                    }}
+                                                    error={partialErrors[attendee.id]}
                                                     disabled={payingId === attendee.id}
-                                                >
-                                                    保存
-                                                </Button>
-                                                <Button
-                                                    variant="secondary"
-                                                    size="sm"
-                                                    onClick={() => {
+                                                    onChange={(value) => setPartialInputs((previous) => ({
+                                                        ...previous,
+                                                        [attendee.id]: value,
+                                                    }))}
+                                                    onSubmit={() => confirmPartialPayment(attendee)}
+                                                    onCancel={() => {
                                                         setPartialEditingId(null);
                                                         setPartialErrors((previous) => ({ ...previous, [attendee.id]: '' }));
                                                     }}
-                                                >
-                                                    キャンセル
-                                                </Button>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            </td>
-                            <td className="px-4 py-3">
-                                <div className="flex items-center gap-3">
-                                    <Badge tone={attendee.isRecepted ? 'green' : 'gray'}>
-                                        {attendee.isRecepted ? '受付済み' : '未受付'}
-                                    </Badge>
-                                    <Button
-                                        variant={attendee.isRecepted ? 'secondary' : 'primary'}
-                                        size="sm"
-                                        onClick={() => void toggleReception(attendee.id, !attendee.isRecepted)}
-                                        disabled={updatingId === attendee.id}
-                                    >
-                                        {updatingId === attendee.id
-                                            ? '更新中…'
-                                        // eslint-disable-next-line sonarjs/no-nested-conditional
-                                            : (attendee.isRecepted
-                                                ? '受付取消'
-                                                : '受付する')}
-                                    </Button>
-                                </div>
-                            </td>
-                        </tr>
-                    ))}
-                </Table>
-            </PageContainer>
+                                                />
+                                            )}
+                                        </TableCell>
+                                        <TableCell label="受付" className="md:w-56">
+                                            <ReceptionStatus
+                                                attendee={attendee}
+                                                isUpdating={updatingId === attendee.id}
+                                                onToggle={() => void toggleReception(attendee.id, !attendee.isRecepted)}
+                                            />
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </Table>
+                        )}
+                    </div>
+                </Card>
+            </Page>
 
             {confirming && (
                 <Modal
                     title={`${confirming.label}の確認`}
                     className="max-w-md"
+                    onDismiss={() => setConfirming(null)}
                     footer={(
                         <>
                             <Button variant="secondary" onClick={() => setConfirming(null)}>キャンセル</Button>
                             <Button
-                                variant="accent"
-                                onClick={() => void submitPayment(confirming.attendee, confirming.amount, { success: `${confirming.label}として保存しました` })}
+                                onClick={() => void submitPayment(confirming.attendee, confirming.amount, { success: `${confirming.attendee.name} さんの会費を記録しました` })}
                                 disabled={payingId === confirming.attendee.id}
                             >
-                                記録する
+                                {confirming.amount.toLocaleString()} 円を記録
                             </Button>
                         </>
                     )}
                 >
-                    <p className="mt-2 text-sm text-gray-600">{confirming.attendee.name} ({confirming.attendee.email}) に対して {confirming.amount.toLocaleString()} 円を記録します。よろしいですか？</p>
-                    <div className="mt-4 grid gap-2 text-sm text-gray-700">
-                        <div className="flex justify-between"><span>設定会費</span><span>{confirming.attendee.feeAmount !== null ? `${confirming.attendee.feeAmount.toLocaleString()} 円` : '未設定'}</span></div>
-                        <div className="flex justify-between"><span>現在の徴収済み</span><span>{confirming.attendee.feePaid.toLocaleString()} 円</span></div>
-                        <div className="flex justify-between font-semibold"><span>今回記録する金額</span><span>{confirming.amount.toLocaleString()} 円</span></div>
-                    </div>
+                    <p className="mt-2 text-sm">
+                        {confirming.attendee.name}
+                        <span className="text-muted-foreground">（{confirming.attendee.email}）</span>
+                    </p>
+                    <dl className="mt-4 divide-y border-y text-sm">
+                        {[
+                            { label: '会費', value: confirming.attendee.feeAmount },
+                            { label: 'これまでの徴収済み', value: confirming.attendee.feePaid },
+                            { label: '記録後の徴収済み', value: confirming.amount },
+                        ].map(({ label, value }) => (
+                            <div key={label} className="flex justify-between py-2 last:font-bold">
+                                <dt>{label}</dt>
+                                <dd>{value === null ? '未設定' : `${value.toLocaleString()} 円`}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                    {partialErrors[confirming.attendee.id] && (
+                        <Message tone="error" className="mt-3">{partialErrors[confirming.attendee.id]}</Message>
+                    )}
                 </Modal>
             )}
         </>
+    );
+}
+
+/** 受付した人数と、会費の徴収状況 */
+function ReceptionProgress({ reception, fee }: Pick<ReceptionData, 'reception' | 'fee'>) {
+    const items = [
+        {
+            label: '受付済み',
+            value: `${reception.checkedIn}`,
+            total: ` / ${reception.total} 名`,
+            rest: `未受付 ${reception.pending} 名`,
+            ratio: reception.total > 0 ? reception.checkedIn / reception.total : 0,
+        },
+        {
+            label: '会費の徴収',
+            value: fee.totalPaid.toLocaleString(),
+            total: ` / ${fee.totalDue.toLocaleString()} 円`,
+            rest: `未収 ${fee.remaining.toLocaleString()} 円`,
+            ratio: fee.totalDue > 0 ? fee.totalPaid / fee.totalDue : 0,
+        },
+    ];
+    return (
+        <Card as="section" aria-label="受付の進み具合" className="grid gap-6 sm:grid-cols-2 sm:gap-10">
+            {items.map(({ label, value, total, rest, ratio }) => (
+                <div key={label}>
+                    <h2 className="text-sm">{label}</h2>
+                    <p className="mt-1 text-muted-foreground">
+                        <span className="text-4xl font-bold text-foreground tabular-nums">{value}</span>
+                        {total}
+                    </p>
+                    <div aria-hidden="true" className="mt-3 h-3 overflow-hidden rounded-sm bg-secondary">
+                        <div className="h-full bg-present" style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
+                    </div>
+                    <p className="mt-2 text-sm">{rest}</p>
+                </div>
+            ))}
+        </Card>
+    );
+}
+
+function FeeStatus({ attendee: { feeAmount, feePaid } }: { attendee: Attendee }) {
+    if (feeAmount === null) return <p className="text-muted-foreground">未設定</p>;
+    if (feePaid >= feeAmount) return <p>{feeAmount.toLocaleString()} 円 <Badge tone="green">徴収済み</Badge></p>;
+    return (
+        <p>
+            {feeAmount.toLocaleString()} 円{' '}
+            <Badge tone="amber">{feePaid > 0 ? `残り ${(feeAmount - feePaid).toLocaleString()} 円` : '未徴収'}</Badge>
+        </p>
+    );
+}
+
+function ReceptionStatus({ attendee, isUpdating, onToggle }: {
+    attendee: Attendee;
+    isUpdating: boolean;
+    onToggle: () => void;
+}) {
+    if (!attendee.isRecepted) {
+        return (
+            <Button size="sm" aria-label={`${attendee.name} さんを受付する`} onClick={onToggle} disabled={isUpdating}>
+                {isUpdating ? '更新中…' : '受付する'}
+            </Button>
+        );
+    }
+    return (
+        <div className="flex flex-wrap items-center gap-x-2 md:-my-1.5">
+            <Badge tone="green">受付済み</Badge>
+            <Button
+                variant="ghost"
+                size="xs"
+                aria-label={`${attendee.name} さんの受付を取り消す`}
+                onClick={onToggle}
+                disabled={isUpdating}
+            >
+                {isUpdating ? '更新中…' : '取り消す'}
+            </Button>
+            {attendee.receptionUpdatedAt && (
+                <p className="w-full text-xs text-muted-foreground">
+                    {formatDateTime(attendee.receptionUpdatedAt, '-', { year: undefined })}
+                </p>
+            )}
+        </div>
+    );
+}
+
+/** 徴収した金額を入力するフォーム */
+function PartialPaymentForm({ attendee, value, error, disabled, onChange, onSubmit, onCancel }: {
+    attendee: Attendee;
+    value: string;
+    error?: string;
+    disabled: boolean;
+    onChange: (value: string) => void;
+    onSubmit: () => void;
+    onCancel: () => void;
+}) {
+    return (
+        <form
+            className="mt-3 max-w-xs rounded-md bg-muted p-3"
+            onSubmit={(event) => {
+                event.preventDefault();
+                onSubmit();
+            }}
+        >
+            <Field label="徴収済みの合計（円）" hint={attendee.feeAmount !== null && `最大 ${attendee.feeAmount.toLocaleString()} 円`}>
+                <Input
+                    type="number"
+                    min={0}
+                    max={attendee.feeAmount ?? undefined}
+                    value={value}
+                    onChange={(event) => onChange(event.target.value)}
+                    autoFocus
+                />
+            </Field>
+            {error && <Message tone="error" className="mt-2">{error}</Message>}
+            <div className="mt-3 flex gap-2">
+                <Button type="submit" size="xs" disabled={disabled}>確認へ</Button>
+                <Button variant="ghost" size="xs" onClick={onCancel}>キャンセル</Button>
+            </div>
+        </form>
     );
 }
 
@@ -451,21 +521,24 @@ function FilterButtons<T extends string>({ label, options, selected, onSelect }:
     onSelect: (value: T) => void;
 }) {
     return (
-        <Field as="div" label={label} className="flex-1">
-            <div className="flex flex-wrap gap-2">
+        <div role="group" aria-label={label}>
+            <p className="mb-1.5 text-sm font-bold">{label}</p>
+            <div className="flex flex-wrap gap-1">
                 {options.map((option) => (
-                    <Button
+                    <button
                         key={option.value}
-                        variant="secondary"
-                        size="sm"
+                        type="button"
                         onClick={() => onSelect(option.value)}
                         aria-pressed={option.value === selected}
-                        className="aria-pressed:border-blue-500 aria-pressed:bg-blue-50 aria-pressed:text-blue-700"
+                        className={[
+                            'min-h-11 rounded-md px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                            'hover:bg-muted aria-pressed:bg-accent aria-pressed:font-bold aria-pressed:text-accent-foreground',
+                        ].join(' ')}
                     >
                         {option.label}
-                    </Button>
+                    </button>
                 ))}
             </div>
-        </Field>
+        </div>
     );
 }
