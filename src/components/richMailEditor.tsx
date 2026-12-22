@@ -21,6 +21,8 @@ import type { Editor, JSONContent } from '@tiptap/react';
 
 type Properties = {
     initialJson: JSONContent | null;
+    /** `initialJson` に対応するHTML（エディタはブラウザでしか動かないため、準備が整うまで代わりに表示する） */
+    initialHtml: string;
     /** 内容が変化するたびに（初期化時を含む）最新の内容を通知する */
     onChange: (payload: { json: JSONContent; html: string }) => void;
     /** 本文から、実際に送信されるメールのHTML文書を生成する */
@@ -29,7 +31,13 @@ type Properties = {
     readOnly?: boolean;
 };
 
-export default function RichMailEditor({ initialJson, onChange, renderPreview, readOnly = false }: Properties) {
+export default function RichMailEditor({
+    initialJson,
+    initialHtml,
+    onChange,
+    renderPreview,
+    readOnly = false,
+}: Properties) {
     const [isPreviewing, setIsPreviewing] = useState(false);
     const editor = useRichMailEditor(initialJson, !readOnly);
 
@@ -58,13 +66,12 @@ export default function RichMailEditor({ initialJson, onChange, renderPreview, r
         if (editor && editor.isEditable === readOnly) editor.setEditable(!readOnly, false);
     }, [editor, readOnly]);
 
-    if (!editor) return <p className="text-sm text-gray-600">エディタを準備しています…</p>;
-
+    const html = sanitizeMailHtml(editor ? editor.getHTML() : initialHtml);
     const showsPreview = readOnly || isPreviewing;
     return (
         <div>
             <div className="mb-1 flex items-end justify-between gap-3">
-                <span className="text-sm font-medium text-gray-700">メール本文</span>
+                <span className="text-sm font-bold">メール本文</span>
                 {!readOnly && (
                     <div className="flex gap-1">
                         {[{ label: '編集', preview: false }, { label: 'プレビュー', preview: true }].map((item) => (
@@ -74,7 +81,7 @@ export default function RichMailEditor({ initialJson, onChange, renderPreview, r
                                 size="xs"
                                 aria-pressed={isPreviewing === item.preview}
                                 onClick={() => setIsPreviewing(item.preview)}
-                                className="aria-pressed:bg-blue-100 aria-pressed:text-blue-700"
+                                className="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
                             >
                                 {item.label}
                             </Button>
@@ -84,21 +91,31 @@ export default function RichMailEditor({ initialJson, onChange, renderPreview, r
             </div>
             <div
                 className={cn(
-                    'overflow-hidden rounded-md border border-gray-300 bg-white shadow-sm',
-                    !showsPreview && 'focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500',
+                    'overflow-hidden rounded-md border border-input bg-card',
+                    !showsPreview && 'focus-within:border-primary focus-within:ring-2 focus-within:ring-ring/40',
                 )}
             >
-                {showsPreview ? (
-                    <MailPreview html={renderPreview(sanitizeMailHtml(editor.getHTML()))} />
-                ) : (
+                {showsPreview && <MailPreview html={renderPreview(html)} />}
+                {!showsPreview && editor && (
                     <>
                         <Toolbar editor={editor} />
                         <EditorContent editor={editor} />
                     </>
                 )}
+                {!showsPreview && !editor && (
+                    <>
+                        <div className="h-12 border-b bg-muted" />
+                        <div
+                            inert
+                            className="tiptap ProseMirror min-h-[260px] p-4"
+                            dangerouslySetInnerHTML={{ __html: html }}
+                            suppressHydrationWarning
+                        />
+                    </>
+                )}
             </div>
             {!showsPreview && (
-                <p className="mt-1 text-xs text-gray-500">出席・欠席の回答ボタンは、本文の下に自動で追加されます。</p>
+                <p className="mt-1 text-xs text-muted-foreground">出席・欠席の回答ボタンは、本文の下に自動で追加されます。</p>
             )}
         </div>
     );
@@ -121,7 +138,7 @@ const DEFAULT_COLOR = '#111827';
 const HEADING_LEVELS = [1, 2, 3] as const;
 
 function Divider() {
-    return <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-gray-300 sm:block" />;
+    return <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-input sm:block" />;
 }
 
 function Toolbar({ editor }: { editor: Editor }) {
@@ -140,13 +157,13 @@ function Toolbar({ editor }: { editor: Editor }) {
         <div
             role="group"
             aria-label="本文の書式"
-            className="flex flex-wrap items-center gap-1 border-b border-gray-200 bg-gray-50 p-1.5"
+            className="flex flex-wrap items-center gap-1 border-b bg-muted p-1.5"
         >
             <select
                 aria-label="文字の種類"
                 value={headingLevel ?? ''}
                 onChange={(event) => changeBlock(event.target.value)}
-                className="h-9 rounded-md border border-gray-300 bg-white px-2 text-sm text-gray-700"
+                className="h-9 rounded-md border border-input bg-card px-2 text-sm"
             >
                 <option value="">本文</option>
                 <option value="1">見出し（大）</option>
@@ -186,7 +203,7 @@ function Toolbar({ editor }: { editor: Editor }) {
                     value={color ?? DEFAULT_COLOR}
                     // 色の選択中に選択画面が閉じないよう、エディタへフォーカスを移さない
                     onChange={(event) => editor.chain().setColor(event.target.value).run()}
-                    className="h-8 w-9 cursor-pointer rounded border border-gray-300 bg-white p-1"
+                    className="h-8 w-9 cursor-pointer rounded border border-input bg-card p-1"
                     title="その他の色"
                     aria-label="その他の文字色"
                 />
@@ -256,8 +273,8 @@ function ColorButton({ name, value, active, onClick }: {
             aria-pressed={active}
             onClick={onClick}
             className={cn(
-                'h-6 w-6 rounded border border-white outline-none focus-visible:ring-2 focus-visible:ring-blue-300',
-                active ? 'ring-2 ring-gray-900' : 'hover:ring-2 hover:ring-gray-300',
+                'h-6 w-6 forced-color-adjust-none rounded border border-white outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                active ? 'ring-2 ring-foreground' : 'hover:ring-2 hover:ring-input',
             )}
             style={{ backgroundColor: value }}
         />

@@ -8,6 +8,8 @@ import {
     verifyRegistrationResponse,
 } from '@simplewebauthn/server';
 import { and, asc, eq } from 'drizzle-orm';
+import { refresh } from 'next/cache';
+import { cookies } from 'next/headers';
 
 import { passkeys } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
@@ -19,9 +21,27 @@ import {
     credentialResponseSchema,
     getRelyingParty,
 } from '@/utils/passkey';
+import { THEME_COOKIE, THEME_COOKIE_MAX_AGE_SECONDS, parseTheme } from '@/utils/theme';
 
 import type { PublicKeyCredentialCreationOptionsJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
 import type { ActionResult } from '@/utils/action';
+import type { Theme } from '@/utils/theme';
+
+
+/**
+ * このブラウザで使用する配色を保存する。
+ *
+ * @param theme - 配色の設定
+ */
+export async function saveTheme(theme: Theme): Promise<void> {
+    const cookieStore = await cookies();
+    cookieStore.set(THEME_COOKIE, parseTheme(theme), {
+        maxAge: THEME_COOKIE_MAX_AGE_SECONDS,
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+    });
+}
 
 
 /** 登録済みのパスキー */
@@ -39,7 +59,7 @@ export type PasskeyItem = {
  *
  * @returns パスキーの一覧
  */
-export async function listPasskeys(): Promise<ActionResult<PasskeyItem[]>> {
+export async function listPasskeys(): Promise<PasskeyItem[]> {
     const user = await requireUser();
     const database = await getDatabase();
     const items = await database
@@ -53,11 +73,11 @@ export async function listPasskeys(): Promise<ActionResult<PasskeyItem[]>> {
         .from(passkeys)
         .where(eq(passkeys.userId, user.id))
         .orderBy(asc(passkeys.createdAt));
-    return success(items.map((passkey) => ({
+    return items.map((passkey) => ({
         ...passkey,
         createdAt: passkey.createdAt.toISOString(),
         lastUsedAt: passkey.lastUsedAt?.toISOString() ?? null,
-    })));
+    }));
 }
 
 
@@ -72,7 +92,9 @@ export async function deletePasskey(id: string): Promise<ActionResult> {
     const deleted = await database.delete(passkeys)
         .where(and(eq(passkeys.id, id), eq(passkeys.userId, user.id)))
         .returning({ id: passkeys.id });
-    return deleted.length > 0 ? success() : failure('パスキーが見つかりません');
+    if (deleted.length === 0) return failure('パスキーが見つかりません');
+    refresh();
+    return success();
 }
 
 
@@ -147,5 +169,6 @@ export async function registerPasskey(credential: unknown): Promise<ActionResult
         deviceType: credentialDeviceType,
         backedUp: credentialBackedUp,
     });
+    refresh();
     return success();
 }

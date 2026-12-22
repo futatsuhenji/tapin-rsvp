@@ -4,6 +4,7 @@
 'use server';
 
 import { and, asc, eq } from 'drizzle-orm';
+import { refresh } from 'next/cache';
 import { z } from 'zod';
 
 import { attendances, eventAdministrators, events, users } from '@/db/schema';
@@ -50,7 +51,8 @@ export async function getAdministrators(groupId: string, eventId: string): Promi
 
     return [
         { ...owner, role: 'owner', addedAt: null },
-        ...admins.map((admin) => ({
+        // イベントの作成時にオーナーも管理者として登録されるため、重複を除く
+        ...admins.filter((admin) => admin.user.id !== owner.id).map((admin) => ({
             ...admin.user,
             role: 'admin' as const,
             addedAt: admin.createdAt.toISOString(),
@@ -72,7 +74,7 @@ export async function addAdministrator(groupId: string, eventId: string, email: 
     if (!parsedEmail.success) return failure('メールアドレスが正しくありません。');
 
     const database = await getDatabase();
-    return await database.transaction(async (tx) => {
+    const result = await database.transaction(async (tx): Promise<ActionResult> => {
         const [event] = await tx.select({ ownerId: events.ownerId }).from(events).where(eq(events.id, eventId));
         if (!event) throw new Error('Event not found');
 
@@ -93,6 +95,8 @@ export async function addAdministrator(groupId: string, eventId: string, email: 
 
         return success();
     });
+    if (result.ok) refresh();
+    return result;
 }
 
 
@@ -106,7 +110,7 @@ export async function addAdministrator(groupId: string, eventId: string, email: 
 export async function removeAdministrator(groupId: string, eventId: string, userId: string): Promise<ActionResult> {
     await requireEventManager(groupId, eventId);
     const database = await getDatabase();
-    return await database.transaction(async (tx) => {
+    const result = await database.transaction(async (tx): Promise<ActionResult> => {
         const [event] = await tx.select({ ownerId: events.ownerId }).from(events).where(eq(events.id, eventId));
         if (!event) throw new Error('Event not found');
         if (userId === event.ownerId) return failure('オーナーは削除できません。');
@@ -118,4 +122,6 @@ export async function removeAdministrator(groupId: string, eventId: string, user
 
         return success();
     });
+    if (result.ok) refresh();
+    return result;
 }

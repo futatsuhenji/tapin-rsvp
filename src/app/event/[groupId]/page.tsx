@@ -6,10 +6,11 @@ import { and, asc, eq, exists, or } from 'drizzle-orm';
 import Breadcrumbs from '@/components/breadcrumbs';
 import { Page, PageHeader } from '@/components/page';
 import { ButtonLink } from '@/components/ui/button';
-import { EmptyCard, ListItemCard } from '@/components/ui/card';
+import { EmptyState, LinkList, LinkListItem } from '@/components/ui/card';
 import { attendances, eventAdministrators, eventGroupAdministrators, eventGroups, events } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
+import { TIME_ZONE } from '@/utils/dateTime';
 
 import type { JSX } from 'react';
 import { notFound } from 'next/navigation';
@@ -25,19 +26,23 @@ type EventListItem = {
     canManage: boolean;
 };
 
+const dateTimeFormat = new Intl.DateTimeFormat('ja-JP', {
+    timeZone: TIME_ZONE,
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+});
+
+function formatShortDateTime(value: string): string {
+    return dateTimeFormat.format(new Date(value));
+}
+
 function formatDateRange(startsAt: string | null, endsAt: string | null): string {
-    if (!startsAt && !endsAt) return '未定';
-    // eslint-disable-next-line unicorn/consistent-function-scoping
-    const format = (value: string) =>
-        new Intl.DateTimeFormat('ja-JP', {
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-        }).format(new Date(value));
-    if (startsAt && endsAt) return `${format(startsAt)} 〜 ${format(endsAt)}`;
-    if (startsAt) return `${format(startsAt)} 開始`;
-    return `${format(endsAt!)} 終了`; // endsAtのみ
+    if (startsAt && endsAt) return `${formatShortDateTime(startsAt)} 〜 ${formatShortDateTime(endsAt)}`;
+    if (startsAt) return `${formatShortDateTime(startsAt)} 開始`;
+    if (endsAt) return `${formatShortDateTime(endsAt)} 終了`;
+    return '日時未定';
 }
 
 export default async function EventListPage({ params }: { params: Promise<{ groupId: string }> }): Promise<JSX.Element> {
@@ -59,6 +64,8 @@ export default async function EventListPage({ params }: { params: Promise<{ grou
         .select({ userId: eventGroupAdministrators.userId })
         .from(eventGroupAdministrators)
         .where(and(eq(eventGroupAdministrators.groupId, groupId), eq(eventGroupAdministrators.userId, userId)));
+
+    const canManageGroup = isGroupOwner || Boolean(isGroupAdmin);
 
     const isEventAdmin = exists(database.select().from(eventAdministrators).where(and(
         eq(eventAdministrators.eventId, events.id),
@@ -98,50 +105,49 @@ export default async function EventListPage({ params }: { params: Promise<{ grou
     });
 
     return (
-        <Page width="6xl" className="space-y-6">
+        <Page width="4xl" className="space-y-6">
             <Breadcrumbs items={[{ label: 'マイページ', href: '/mypage' }, { label: group.name }]} />
             <PageHeader
-                label="イベント一覧"
                 title={group.name}
-                actions={(isGroupOwner || isGroupAdmin) && (
-                    <ButtonLink href={`/group/${groupId}/manage`} size="sm">グループ管理へ</ButtonLink>
+                description="イベントの一覧"
+                actions={canManageGroup && (
+                    <>
+                        <ButtonLink href={`/group/${groupId}/manage`}>グループの管理</ButtonLink>
+                        <ButtonLink href={`/group/${groupId}/manage/events/new`} variant="primary">イベントを作成</ButtonLink>
+                    </>
                 )}
             />
 
             {eventList.length === 0 ? (
-                <EmptyCard>イベントがありません</EmptyCard>
+                <EmptyState title="イベントがまだありません">
+                    {canManageGroup
+                        ? '「イベントを作成」から、最初のイベントを登録してください。'
+                        : '招待されたイベントがここに表示されます。'}
+                </EmptyState>
             ) : (
-                <div className="grid gap-4 md:grid-cols-2">
+                <LinkList>
                     {eventList.map((event) => (
-                        <ListItemCard
+                        <LinkListItem
                             key={event.id}
+                            href={`/event/${groupId}/${event.id}`}
                             title={event.name}
                             description={event.description}
-                            actions={(
-                                <>
-                                    <ButtonLink href={`/event/${groupId}/${event.id}`} size="sm">詳細へ</ButtonLink>
-                                    {event.canManage && (
-                                        <ButtonLink
-                                            href={`/event/${groupId}/${event.id}/manage`}
-                                            variant="primary"
-                                            size="sm"
-                                        >
-                                            管理ダッシュボード
-                                        </ButtonLink>
-                                    )}
-                                </>
+                            actions={event.canManage && (
+                                <ButtonLink href={`/event/${groupId}/${event.id}/manage`} size="sm">管理</ButtonLink>
                             )}
                         >
-                            <div className="text-sm text-gray-600">
-                                <p>日時: {formatDateRange(event.startsAt, event.endsAt)}</p>
-                                <p>場所: {event.place || '未設定'}</p>
-                                {event.registrationEndsAt && (
-                                    <p>回答期限: {formatDateRange(event.registrationEndsAt, null)}</p>
-                                )}
-                            </div>
-                        </ListItemCard>
+                            <p className="mt-1 text-sm">
+                                {formatDateRange(event.startsAt, event.endsAt)}
+                                {event.place && ` ／ ${event.place}`}
+                            </p>
+                            {event.registrationEndsAt && (
+                                <p className="text-sm text-muted-foreground">
+                                    回答期限 {formatShortDateTime(event.registrationEndsAt)}
+                                </p>
+                            )}
+                        </LinkListItem>
                     ))}
-                </div>
+                </LinkList>
             )}
         </Page>
     );

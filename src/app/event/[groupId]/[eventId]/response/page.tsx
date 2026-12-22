@@ -1,118 +1,132 @@
 // SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
+// SPDX-FileCopyrightText: 2026 Yu Yokoyama <25w6105e@shinshu-u.ac.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
-'use client';
+import { eq } from 'drizzle-orm';
 
-import { useEffect, useMemo, useState } from 'react';
-import { useParams, useSearchParams } from 'next/navigation';
-
-import { getResponseEventInfo } from './actions';
 import { Page } from '@/components/page';
-import { buttonVariants } from '@/components/ui/button';
+import { ButtonLink, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { cn } from '@/lib/utils';
+import { Alert } from '@/components/ui/message';
+import { eventGroups, events } from '@/db/schema';
+import { getDatabase } from '@/lib/database';
 
-const messages: Record<string, { title: string; detail: string }> = {
-    attend: { title: '参加を受け付けました', detail: 'ご回答ありがとうございます。' },
-    absence: { title: '不参加を受け付けました', detail: 'ご回答ありがとうございます。' },
-    closed: { title: '回答期限を過ぎています', detail: '回答期限を過ぎているため、出欠の回答を受け付けられませんでした。' },
+const MESSAGES: Record<string, { title: string; detail: string; tone: 'success' | 'warn' }> = {
+    attend: { title: '出席で受け付けました', detail: '当日お待ちしています。', tone: 'success' },
+    absence: { title: '欠席で受け付けました', detail: 'ご回答ありがとうございます。', tone: 'success' },
+    closed: { title: '回答期限を過ぎています', detail: '回答期限を過ぎているため、出欠の回答を受け付けられませんでした。', tone: 'warn' },
 };
 
 type EventInfo = {
     groupName: string;
     eventName: string;
-    startsAt?: string | null;
-    endsAt?: string | null;
-    place?: string | null;
+    startsAt: Date | null;
+    endsAt: Date | null;
+    place: string | null;
 };
 
-export default function AttendanceResponsePage() {
-    const { groupId, eventId } = useParams<{ groupId: string; eventId: string }>();
-    const searchParameters = useSearchParams();
-    const decision = searchParameters.get('decision') ?? 'attend';
-    const message = messages[decision] ?? messages.attend;
+/**
+ * 出欠回答完了ページに表示するイベント情報を取得する。
+ *
+ * @param groupId - グループID
+ * @param eventId - イベントID
+ * @returns イベント情報、またはnull（イベントが存在しない場合）
+ */
+async function getResponseEventInfo(groupId: string, eventId: string): Promise<EventInfo | null> {
+    const database = await getDatabase();
+    const [event] = await database
+        .select({
+            name: events.name,
+            startsAt: events.startsAt,
+            endsAt: events.endsAt,
+            place: events.place,
+            group: { name: eventGroups.name, id: eventGroups.id },
+        })
+        .from(events)
+        .innerJoin(eventGroups, eq(eventGroups.id, events.groupId))
+        .where(eq(events.id, eventId));
 
-    const [eventInfo, setEventInfo] = useState<EventInfo>({ groupName: '', eventName: '' });
-    const [loading, setLoading] = useState(true);
+    if (!event || event.group.id !== groupId) return null;
 
-    useEffect(() => {
-        const fetchNames = async () => {
-            if (!groupId || !eventId) return;
-            try {
-                const data = await getResponseEventInfo(groupId, eventId);
-                if (data) setEventInfo(data);
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchNames();
-    }, [groupId, eventId]);
+    return {
+        groupName: event.group.name,
+        eventName: event.name,
+        startsAt: event.startsAt,
+        endsAt: event.endsAt,
+        place: event.place,
+    };
+}
 
-    const eventPageUrl = useMemo(() => {
-        if (!groupId || !eventId) return null;
-        if (globalThis.window === undefined) return null;
-        return `${globalThis.location.origin}/event/${groupId}/${eventId}`;
-    }, [eventId, groupId]);
+function formatGoogleDate(value: Date): string {
+    return value.toISOString().replaceAll(/[-:]|\.\d{3}/g, '');
+}
 
-    // eslint-disable-next-line unicorn/consistent-function-scoping
-    const formatGoogleDate = (value: string) => new Date(value).toISOString().replaceAll(/[-:]|\.\d{3}/g, '');
+/**
+ * Google カレンダーにイベントを追加するURLを生成する。
+ *
+ * @param event - イベント情報
+ * @param eventPageUrl - イベントページのURL
+ * @returns URL（開始日時が未定の場合は null）
+ */
+function buildCalendarUrl(event: EventInfo, eventPageUrl: string): string | null {
+    if (!event.startsAt) return null;
+    const parameters = new URLSearchParams({
+        action: 'TEMPLATE',
+        text: event.eventName,
+        dates: `${formatGoogleDate(event.startsAt)}/${formatGoogleDate(event.endsAt ?? event.startsAt)}`,
+        details: `グループ: ${event.groupName}\nイベント: ${event.eventName}\n詳細: ${eventPageUrl}`,
+        sf: 'true',
+        output: 'xml',
+    });
+    if (event.place) parameters.set('location', event.place);
+    return `https://www.google.com/calendar/render?${parameters}`;
+}
 
-    const calendarUrl = useMemo(() => {
-        if (decision !== 'attend' || !eventInfo.startsAt) return null;
-        const start = formatGoogleDate(eventInfo.startsAt);
-        const endValue = eventInfo.endsAt ?? eventInfo.startsAt;
-        const end = formatGoogleDate(endValue);
-        const parameters = new URLSearchParams({
-            action: 'TEMPLATE',
-            text: eventInfo.eventName || 'イベント',
-            dates: `${start}/${end}`,
-        });
-        const details = [
-            eventInfo.groupName ? `グループ: ${eventInfo.groupName}` : '',
-            eventInfo.eventName ? `イベント: ${eventInfo.eventName}` : '',
-            eventPageUrl ? `詳細: ${eventPageUrl}` : '',
-        ]
-            .filter(Boolean)
-            .join('\n');
-        if (details) parameters.set('details', details);
-        if (eventInfo.place) parameters.set('location', eventInfo.place);
-        parameters.set('sf', 'true');
-        parameters.set('output', 'xml');
-        return `https://www.google.com/calendar/render?${parameters.toString()}`;
-    }, [decision, eventInfo, eventPageUrl]);
+export default async function AttendanceResponsePage({ params, searchParams }: {
+    params: Promise<{ groupId: string; eventId: string }>;
+    searchParams: Promise<{ decision?: string }>;
+}) {
+    const { groupId, eventId } = await params;
+    const { decision = 'attend' } = await searchParams;
+    const message = MESSAGES[decision] ?? MESSAGES.attend;
+
+    const event = await getResponseEventInfo(groupId, eventId);
+    const calendarUrl = event && decision === 'attend'
+        ? buildCalendarUrl(event, `${process.env.NEXT_PUBLIC_APP_URL}/event/${groupId}/${eventId}`)
+        : null;
 
     return (
-        <Page width="2xl">
-            <Card className="p-8">
-                <h1 className="text-2xl font-semibold text-gray-900">{message.title}</h1>
-                <p className="mt-2 text-gray-700">{message.detail}</p>
+        <Page width="xl">
+            <Card>
+                <Alert tone={message.tone} className="p-5">
+                    <h1 className="text-2xl font-bold">{message.title}</h1>
+                    <p className="mt-1">{message.detail}</p>
+                </Alert>
 
-                <div className="mt-6 rounded-md bg-blue-50 px-4 py-3 text-blue-800">
-                    <p className="text-sm font-semibold">{loading ? '読み込み中…' : eventInfo.groupName || 'グループ名 未取得'}</p>
-                    <p className="text-lg font-bold">{loading ? '' : eventInfo.eventName || 'イベント名 未取得'}</p>
+                {event && (
+                    <div className="mt-6">
+                        <p className="text-sm text-muted-foreground">{event.groupName}</p>
+                        <p className="mt-1 text-xl font-bold wrap-anywhere">{event.eventName}</p>
+                    </div>
+                )}
+
+                <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                    {decision !== 'closed' && (
+                        <ButtonLink href={`/event/${groupId}/${eventId}`} prefetch={false}>
+                            回答の確認・コメントの入力
+                        </ButtonLink>
+                    )}
+                    {calendarUrl && (
+                        <a
+                            className={buttonVariants({ variant: 'secondary' })}
+                            href={calendarUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                        >
+                            Google カレンダーに追加
+                        </a>
+                    )}
                 </div>
-
-                {calendarUrl && (
-                    <a
-                        className={cn(buttonVariants({ variant: 'success' }), 'mt-6')}
-                        href={calendarUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                    >
-                        Google カレンダーに追加
-                    </a>
-                )}
-
-                {decision !== 'closed' && groupId && eventId && (
-                    <a
-                        className="mt-6 ml-0 inline-flex items-center text-sm text-blue-600 hover:underline sm:ml-4"
-                        href={`/event/${groupId}/${eventId}`}
-                    >
-                        回答内容の確認・コメントの入力はこちら
-                    </a>
-                )}
-
-                <p className="mt-6 text-sm text-gray-500">このページは出欠登録結果を表示しています。</p>
             </Card>
         </Page>
     );

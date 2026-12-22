@@ -1,45 +1,64 @@
 // SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import type { Metadata } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import type { Metadata, Viewport } from 'next';
+import { BIZ_UDPGothic } from 'next/font/google';
+import { cookies } from 'next/headers';
+
+import SiteHeader from '@/components/siteHeader';
+import { THEME_COOKIE, parseTheme } from '@/utils/theme';
+
+import type { Theme } from '@/utils/theme';
 
 import './globals.css';
 
-const geistSans = Geist({
-    variable: '--font-geist-sans',
-    subsets: ['latin'],
-});
-
-const geistMono = Geist_Mono({
-    variable: '--font-geist-mono',
+const bodyFont = BIZ_UDPGothic({
+    variable: '--font-body',
+    weight: ['400', '700'],
     subsets: ['latin'],
 });
 
 export const metadata: Metadata = {
     title: 'Tap\'n出欠',
     description: 'イベントの出欠管理を楽々に。Web上のエディタで招待メールを作成・送信。参加者はメール内のボタンをワンクリックするだけ！ 出欠の集計も一瞬。当日の受付や会費徴収までサポート！',
+    // ダークモードに対応済みのため、拡張機能（Dark Reader）による色の変換を無効にする
+    other: { 'darkreader-lock': 'true' },
 };
 
-export default function RootLayout({
+/** ブラウザのツールバーの色（ヘッダーの背景と同じ色） */
+const THEME_COLORS = { light: '#ffffff', dark: '#172022' } as const;
+
+async function getTheme(): Promise<Theme> {
+    const cookieStore = await cookies();
+    return parseTheme(cookieStore.get(THEME_COOKIE)?.value);
+}
+
+export async function generateViewport(): Promise<Viewport> {
+    const theme = await getTheme();
+    // CSSの読み込み前に背景が白く光らないよう、metaタグでも配色を宣言する
+    if (theme !== 'system') {
+        return { colorScheme: theme === 'light' ? 'only light' : 'dark', themeColor: THEME_COLORS[theme] };
+    }
+    return {
+        colorScheme: 'light dark',
+        themeColor: [
+            { media: '(prefers-color-scheme: light)', color: THEME_COLORS.light },
+            { media: '(prefers-color-scheme: dark)', color: THEME_COLORS.dark },
+        ],
+    };
+}
+
+export default async function RootLayout({
     children,
 }: Readonly<{
     children: React.ReactNode;
 }>) {
+    const theme = await getTheme();
     return (
-        <html lang="ja">
-            <body
-                className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-            >
-                <div
-                    style={{
-                        minHeight: '90vh',
-                        backgroundColor: '#f5f7fa',
-                        color: '#111111',
-                    }}
-                >
-                    {children}
-                </div>
+        <html lang="ja" className={bodyFont.variable} data-theme={theme === 'system' ? undefined : theme}>
+            <body className="font-sans antialiased">
+                <SiteHeader />
+                {children}
             </body>
         </html>
     );

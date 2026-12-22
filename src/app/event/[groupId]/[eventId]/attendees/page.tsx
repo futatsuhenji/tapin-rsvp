@@ -71,18 +71,18 @@ export default async function SharedAttendeeListPage({
                     { label: '出席者の一覧' },
                 ]}
             />
-            <PageHeader label="出席者の一覧" title={event.name} />
+            <PageHeader title="出席者の一覧" description={event.name} />
 
             {reason === null ? (
                 <Card as="section">
-                    <p className="text-sm text-gray-600">出席と回答した方 {attendees.length} 名</p>
-                    <ul className="mt-4 divide-y divide-gray-100">
+                    <p className="font-bold">出席と回答した方 {attendees.length} 名</p>
+                    <ul className="mt-3 divide-y">
                         {attendees.map((attendee, index) => (
                             <li
                                 key={`${attendee.user.name}-${index}`}
-                                className="flex items-center justify-between py-2"
+                                className="flex items-center justify-between gap-4 py-3"
                             >
-                                <span className="text-gray-900">{attendee.user.name}</span>
+                                <span className="wrap-anywhere">{attendee.user.name}</span>
                                 {attendee.attendance === 'PRESENCE_PARTIALLY' && (
                                     <AttendanceBadge status={attendee.attendance} />
                                 )}

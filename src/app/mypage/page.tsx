@@ -2,10 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Yu Yokoyama <25w6105e@shinshu-u.ac.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import LogoutButton from '@/components/logoutButton';
 import { Page, PageHeader } from '@/components/page';
 import { ButtonLink } from '@/components/ui/button';
-import { EmptyCard, ListItemCard } from '@/components/ui/card';
+import { EmptyState, LinkList, LinkListItem } from '@/components/ui/card';
 
 import { attendances, eventGroupAdministrators, eventGroups, events } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
@@ -54,41 +53,30 @@ export default async function MyPage() {
         canManage: group.ownerId === userId || isGroupAdministrator,
     }));
     return (
-        <Page width="5xl" className="space-y-6">
+        <Page width="4xl" className="space-y-6">
             <PageHeader
-                label="マイページ"
-                title="参加したグループ"
-                actions={(
-                    <>
-                        <LogoutButton />
-                        <ButtonLink href="/settings">設定</ButtonLink>
-                        <ButtonLink href="/group/new" variant="primary">グループを作成</ButtonLink>
-                    </>
-                )}
+                title="参加しているグループ"
+                actions={<ButtonLink href="/group/new" variant="primary">グループを作成</ButtonLink>}
             />
 
             {groups.length === 0 ? (
-                <EmptyCard>参加済みのグループがありません</EmptyCard>
+                <EmptyState title="参加しているグループはまだありません">
+                    イベントに招待されると、ここに表示されます。自分でイベントを開く場合は、グループを作成してください。
+                </EmptyState>
             ) : (
-                <div className="grid gap-4 md:grid-cols-2">
+                <LinkList>
                     {groups.map((group) => (
-                        <ListItemCard
+                        <LinkListItem
                             key={group.id}
+                            href={`/event/${group.id}`}
                             title={group.name}
                             description={group.description}
-                            actions={(
-                                <>
-                                    <ButtonLink href={`/event/${group.id}`} size="sm">イベント一覧</ButtonLink>
-                                    {group.canManage && (
-                                        <ButtonLink href={`/group/${group.id}/manage`} variant="primary" size="sm">
-                                            グループ管理
-                                        </ButtonLink>
-                                    )}
-                                </>
+                            actions={group.canManage && (
+                                <ButtonLink href={`/group/${group.id}/manage`} size="sm">グループの管理</ButtonLink>
                             )}
                         />
                     ))}
-                </div>
+                </LinkList>
             )}
         </Page>
     );

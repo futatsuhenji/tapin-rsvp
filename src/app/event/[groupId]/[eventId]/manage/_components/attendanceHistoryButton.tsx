@@ -13,8 +13,6 @@ import { Modal } from '@/components/ui/modal';
 import { ATTENDANCE_LABELS } from '@/utils/attendanceLabels';
 import { formatDateTime } from '@/utils/dateTime';
 
-import type { FetchState } from '@/utils/uiState';
-
 
 type Properties = {
     groupId: string;
@@ -30,55 +28,64 @@ const SOURCE_LABELS: Record<string, string> = {
 };
 
 /**
- * 参加者の出欠回答の変更履歴を表示するボタン（クリックでダイアログを開く）。
+ * 参加者の出欠回答の変更履歴を表示するボタン（履歴を取得してからダイアログを開く）。
  */
 export default function AttendanceHistoryButton({ groupId, eventId, userId, userName }: Properties) {
-    const [open, setOpen] = useState(false);
-    const [state, setState] = useState<FetchState>('loading');
-    const [histories, setHistories] = useState<AttendanceHistoryItem[]>([]);
+    const [isFetching, setIsFetching] = useState(false);
+    // 表示中の履歴（取得に失敗した場合は 'error'、ダイアログを閉じている場合は null）
+    const [histories, setHistories] = useState<AttendanceHistoryItem[] | 'error' | null>(null);
 
     const show = async () => {
-        setOpen(true);
-        setState('loading');
+        setIsFetching(true);
         try {
             setHistories(await getAttendanceHistory(groupId, eventId, userId));
-            setState('idle');
         } catch (e) {
             console.error(e);
-            setState('error');
+            setHistories('error');
+        } finally {
+            setIsFetching(false);
         }
     };
 
     return (
         <>
-            <Button variant="secondary" size="xs" onClick={() => void show()}>履歴</Button>
-            {open && (
+            <Button
+                variant="ghost"
+                size="xs"
+                aria-label={`${userName} さんの回答履歴`}
+                aria-busy={isFetching}
+                disabled={isFetching}
+                onClick={() => void show()}
+            >
+                履歴
+            </Button>
+            {histories && (
                 <Modal
                     title={`${userName} さんの回答履歴`}
-                    footer={<Button variant="secondary" onClick={() => setOpen(false)}>閉じる</Button>}
+                    onDismiss={() => setHistories(null)}
+                    footer={<Button variant="secondary" onClick={() => setHistories(null)}>閉じる</Button>}
                 >
                     <div className="mt-4 max-h-[60vh] overflow-y-auto">
-                        {state === 'loading' && <Message tone="muted">読込中…</Message>}
-                        {state === 'error' && <Message tone="error">履歴を取得できませんでした</Message>}
-                        {state === 'idle' && histories.length === 0 && (
+                        {histories === 'error' && <Message tone="error">履歴を取得できませんでした</Message>}
+                        {histories !== 'error' && histories.length === 0 && (
                             <Message tone="muted">回答の履歴はありません</Message>
                         )}
-                        {state === 'idle' && histories.length > 0 && (
-                            <ol className="space-y-3">
+                        {histories !== 'error' && histories.length > 0 && (
+                            <ol className="divide-y">
                                 {histories.map((history, index) => (
                                     <li
                                         key={`${history.createdAt}-${index}`}
-                                        className="rounded-md border border-gray-200 p-3"
+                                        className="py-3"
                                     >
                                         <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <span className="text-sm font-semibold text-gray-900">
+                                            <span className="text-sm font-bold">
                                                 {history.attendance ? ATTENDANCE_LABELS[history.attendance] : '—'}
                                             </span>
-                                            <span className="text-xs text-gray-500">
+                                            <span className="text-xs text-muted-foreground">
                                                 {formatDateTime(history.createdAt, '-', { second: '2-digit' })}
                                             </span>
                                         </div>
-                                        <p className="mt-1 text-xs text-gray-500">
+                                        <p className="mt-1 text-xs text-muted-foreground">
                                             回答方法: {SOURCE_LABELS[history.source] ?? history.source}
                                         </p>
                                         {history.comment && (

@@ -5,19 +5,21 @@
 'use client';
 
 import Image from 'next/image';
-import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import Breadcrumbs from '@/components/breadcrumbs';
 import { Page } from '@/components/page';
 import { Button, ButtonLink } from '@/components/ui/button';
-import { Card, StatCard } from '@/components/ui/card';
+import { Card, Fact, Facts } from '@/components/ui/card';
 import { Field, Textarea } from '@/components/ui/form';
-import { Message } from '@/components/ui/message';
+import { Alert, Message } from '@/components/ui/message';
 import { ATTENDANCE_LABELS } from '@/utils/attendanceLabels';
+import { cn } from '@/lib/utils';
 import { formatDateTime } from '@/utils/dateTime';
+import { buildLoginPath } from '@/utils/loginPath';
 
 import type { AttendanceType } from '@/db/enums';
+import type { FormEvent } from 'react';
 
 export type AttendanceStatus = AttendanceType;
 
@@ -49,11 +51,12 @@ export type ManageInfo = {
 
 const attendanceOptions: Array<{ value: AttendanceStatus; helper?: string }> = [
     { value: 'PRESENCE' },
-    { value: 'PRESENCE_PARTIALLY', helper: '一部参加' },
+    { value: 'PRESENCE_PARTIALLY', helper: '途中からの参加や、途中での退出' },
     { value: 'ABSENCE' },
     { value: 'UNANSWERED', helper: 'あとで回答する' },
 ];
 
+// eslint-disable-next-line sonarjs/cognitive-complexity
 export default function EventParticipantPage({
     groupId,
     eventId,
@@ -78,39 +81,46 @@ export default function EventParticipantPage({
     const [comment, setComment] = useState(initialAttendance?.comment ?? '');
     const [selection, setSelection] = useState<AttendanceStatus>(initialAttendance?.status ?? 'UNANSWERED');
     const [isSaving, setIsSaving] = useState(false);
-    const [saveMessage, setSaveMessage] = useState<string | null>(null);
+    const [saveMessage, setSaveMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
     const registrationClosed = useMemo(() => {
         if (!event.registrationEndsAt) return false;
         return new Date(event.registrationEndsAt) < new Date();
     }, [event.registrationEndsAt]);
 
-    const handleSave = async () => {
+    const handleSave = async (submitEvent: FormEvent) => {
+        submitEvent.preventDefault();
         if (!groupId || !eventId) return;
         setIsSaving(true);
         setSaveMessage(null);
         try {
             const updated = await onAttendanceSave(groupId, eventId, selection, comment);
             if (!updated) {
-                setSaveMessage('更新に失敗しました');
+                setSaveMessage({ ok: false, text: '回答を保存できませんでした。時間をおいてもう一度お試しください。' });
                 return;
             }
 
             setAttendance(updated);
             setSelection(updated.status);
             setComment(updated.comment ?? '');
-            setSaveMessage(updated.confirmationMailSent ? '出欠を保存し、回答控えのメールを送信しました' : '出欠を保存しました');
+            setSaveMessage({
+                ok: true,
+                text: updated.confirmationMailSent ? '回答を保存し、控えのメールを送信しました' : '回答を保存しました',
+            });
         } catch (e) {
             console.error(e);
-            setSaveMessage('更新に失敗しました');
+            setSaveMessage({ ok: false, text: '回答を保存できませんでした。時間をおいてもう一度お試しください。' });
         } finally {
             setIsSaving(false);
         }
     };
 
+    const eventPath = `/event/${groupId}/${eventId}`;
+    const isAttending = attendance?.status === 'PRESENCE' || attendance?.status === 'PRESENCE_PARTIALLY';
+
     return (
-        <Page width="5xl">
-            <header className="mb-8">
+        <Page width="2xl">
+            <header>
                 {/* 出欠登録用トークンではマイページなどを利用できないため、リンクを表示しない */}
                 {showReceptionCode ? (
                     <Breadcrumbs
@@ -121,127 +131,190 @@ export default function EventParticipantPage({
                         ]}
                     />
                 ) : (
-                    <p className="text-sm text-gray-500">{event.groupName}</p>
+                    <p className="text-sm text-muted-foreground">{event.groupName}</p>
                 )}
-                <div className="flex flex-wrap items-center gap-3 justify-between">
-                    <h1 className="mt-2 text-3xl font-semibold text-gray-900">{event.name}</h1>
-                    {manageInfo.isManager && (
-                        <ButtonLink href={`/event/${groupId}/${eventId}/manage`} size="sm">
-                            管理ダッシュボードへ
-                        </ButtonLink>
-                    )}
-                </div>
+                <h1 className="mt-3 text-3xl leading-tight font-bold wrap-anywhere">{event.name}</h1>
+                {manageInfo.isManager && (
+                    <ButtonLink href={`${eventPath}/manage`} size="sm" className="mt-3">このイベントを管理</ButtonLink>
+                )}
+                <Facts className="mt-6 border-y py-5 sm:grid-cols-2">
+                    <Fact label="日時" value={formatDateTime(event.startsAt, '未定')}>
+                        {event.endsAt && `${formatDateTime(event.endsAt)} まで`}
+                    </Fact>
+                    <Fact label="場所" value={event.place || '未設定'}>
+                        {event.mapUrl && (
+                            <a
+                                className="text-primary underline underline-offset-4"
+                                href={event.mapUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                            >
+                                地図を開く
+                            </a>
+                        )}
+                    </Fact>
+                </Facts>
                 {event.description && (
-                    <p className="mt-2 text-gray-700 whitespace-pre-wrap">{event.description}</p>
+                    <p className="mt-5 leading-relaxed whitespace-pre-wrap wrap-anywhere">{event.description}</p>
                 )}
             </header>
 
-            <section className="grid gap-4 md:grid-cols-2 mb-8">
-                <StatCard
-                    label="日時"
-                    value={[
-                        formatDateTime(event.startsAt, '未定'),
-                        event.endsAt ? ` 〜 ${formatDateTime(event.endsAt)}` : '',
-                    ].join('')}
-                    valueClassName="text-lg font-normal"
-                >
-                    {event.registrationEndsAt && `回答期限: ${formatDateTime(event.registrationEndsAt)}`}
-                </StatCard>
-                <StatCard label="場所" value={event.place || '未設定'} valueClassName="text-lg font-normal">
-                    {event.mapUrl && (
-                        <a className="text-blue-600 hover:underline" href={event.mapUrl} target="_blank" rel="noreferrer">
-                            地図を開く
-                        </a>
-                    )}
-                </StatCard>
-            </section>
-
-            <Card as="section">
-                <div className="flex items-center justify-between flex-wrap gap-3">
-                    <div>
-                        <h2 className="text-xl font-semibold text-gray-900">出欠を回答する</h2>
-                        {registrationClosed && (
-                            <Message tone="error" className="mt-1">回答期限を過ぎています。更新はできません。</Message>
-                        )}
-                    </div>
-                    {attendance && (
-                        <p className="text-sm text-gray-500">最終更新: {formatDateTime(attendance.updatedAt)}</p>
-                    )}
-                </div>
-
-                <div className="mt-6 grid gap-3 md:grid-cols-2">
-                    {attendanceOptions.map((option) => (
-                        <button
-                            key={option.value}
-                            type="button"
-                            onClick={() => setSelection(option.value)}
-                            disabled={registrationClosed || isSaving}
-                            className={`w-full rounded-lg border px-4 py-3 text-left transition focus:outline-none ${
-                                selection === option.value
-                                    ? 'border-blue-500 bg-blue-50 text-blue-700'
-                                    : 'border-gray-200 bg-white text-gray-800 hover:border-gray-300'
-                            } ${registrationClosed ? 'opacity-60 cursor-not-allowed' : ''}`}
-                        >
-                            <div className="flex items-center justify-between">
-                                <span className="text-base font-medium">{ATTENDANCE_LABELS[option.value]}</span>
-                                <span className={`h-4 w-4 rounded-full border ${selection === option.value ? 'border-blue-600 bg-blue-600' : 'border-gray-300 bg-white'}`}></span>
+            {/* 回答を締め切った後は、当日に使う受付用QRコードを先に表示する */}
+            <div className={cn('mt-8 flex gap-6', registrationClosed ? 'flex-col-reverse' : 'flex-col')}>
+                <div className="space-y-6">
+                    {attendance ? (
+                        <Card as="section">
+                            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                                <h2 className="text-xl font-bold">{registrationClosed ? 'あなたの回答' : '出欠を回答する'}</h2>
+                                <p className="text-sm text-muted-foreground">
+                                    {event.registrationEndsAt
+                                        && `回答期限 ${formatDateTime(event.registrationEndsAt)}`}
+                                </p>
                             </div>
-                            {option.helper && <p className="text-sm text-gray-500 mt-1">{option.helper}</p>}
-                        </button>
-                    ))}
-                </div>
+                            {registrationClosed ? (
+                                <ClosedAnswer attendance={attendance} />
+                            ) : (
+                                <form onSubmit={handleSave} className="mt-5">
+                                    <fieldset disabled={isSaving}>
+                                        <legend className="sr-only">出欠</legend>
+                                        <div className="divide-y rounded-md border border-input">
+                                            {attendanceOptions.map((option) => (
+                                                <label
+                                                    key={option.value}
+                                                    className={cn(
+                                                        'flex min-h-14 cursor-pointer items-center gap-3 px-4 py-3',
+                                                        'first:rounded-t-md last:rounded-b-md hover:bg-muted',
+                                                        'has-checked:bg-accent has-disabled:cursor-not-allowed',
+                                                        'has-focus-visible:outline-2 has-focus-visible:outline-ring',
+                                                    )}
+                                                >
+                                                    <input
+                                                        type="radio"
+                                                        name="attendance"
+                                                        value={option.value}
+                                                        checked={selection === option.value}
+                                                        onChange={() => {
+                                                            setSelection(option.value);
+                                                            setSaveMessage(null);
+                                                        }}
+                                                        className="h-5 w-5 shrink-0 accent-primary outline-none"
+                                                    />
+                                                    <span>
+                                                        <span className="font-bold">{ATTENDANCE_LABELS[option.value]}</span>
+                                                        {option.helper && (
+                                                            <span className="block text-sm text-muted-foreground">
+                                                                {option.helper}
+                                                            </span>
+                                                        )}
+                                                    </span>
+                                                </label>
+                                            ))}
+                                        </div>
 
-                <Field label="補足・コメント (任意)" className="mt-6">
-                    <Textarea
-                        value={comment}
-                        onChange={(e) => setComment(e.target.value)}
-                        rows={4}
-                        disabled={registrationClosed || isSaving}
-                        placeholder="例: 仕事の都合で30分ほど遅れます"
-                    />
-                </Field>
+                                        <Field label="コメント（任意）" className="mt-6">
+                                            <Textarea
+                                                value={comment}
+                                                onChange={(changeEvent) => {
+                                                    setComment(changeEvent.target.value);
+                                                    setSaveMessage(null);
+                                                }}
+                                                rows={3}
+                                                maxLength={1000}
+                                                placeholder="例: 仕事の都合で30分ほど遅れます"
+                                            />
+                                        </Field>
+                                    </fieldset>
 
-                <div className="mt-6 flex flex-wrap items-center gap-3">
-                    <Button onClick={handleSave} disabled={registrationClosed || isSaving}>
-                        {isSaving ? '保存中...' : '保存する'}
-                    </Button>
-                    {saveMessage && <Message>{saveMessage}</Message>}
-                </div>
-            </Card>
-
-            {event.allowVisitorListSharing && showReceptionCode && attendance && (
-                <Card as="section" className="mt-6">
-                    <h2 className="text-lg font-semibold text-gray-900">出席者の一覧</h2>
-                    {attendance.status === 'PRESENCE' || attendance.status === 'PRESENCE_PARTIALLY' ? (
-                        <Link
-                            href={`/event/${groupId}/${eventId}/attendees`}
-                            className="mt-2 inline-flex text-sm text-blue-600 hover:underline"
-                        >
-                            出席者の一覧を見る
-                        </Link>
+                                    <Button type="submit" size="lg" className="mt-6 w-full sm:w-auto" disabled={isSaving}>
+                                        {isSaving ? '保存中…' : '回答を保存'}
+                                    </Button>
+                                    <div role="status">
+                                        {saveMessage && (
+                                            <Alert tone={saveMessage.ok ? 'success' : 'error'} className="mt-4">
+                                                {saveMessage.text}
+                                            </Alert>
+                                        )}
+                                    </div>
+                                    {attendance.status !== 'UNANSWERED' && (
+                                        <Message tone="muted" className="mt-4">
+                                            現在の回答: {ATTENDANCE_LABELS[attendance.status]}（{formatDateTime(attendance.updatedAt)} 更新）
+                                        </Message>
+                                    )}
+                                </form>
+                            )}
+                        </Card>
                     ) : (
-                        <p className="mt-2 text-sm text-gray-600">
-                            このイベントでは出席者の一覧が共有されます。出席と回答すると閲覧できます。
-                        </p>
+                        <Card as="section">
+                            <h2 className="text-xl font-bold">
+                                {showReceptionCode ? 'このイベントの参加者として登録されていません' : '出欠を回答するには'}
+                            </h2>
+                            <p className="mt-2 leading-relaxed">
+                                {showReceptionCode
+                                    ? '参加する場合は、参加登録を行ってください。招待メールを受け取っている場合は、メールを受け取ったアドレスでログインしているか確認してください。'
+                                    : '届いた招待メールのボタンから開くか、招待メールを受け取ったアドレスでログインしてください。'}
+                            </p>
+                            <ButtonLink
+                                href={showReceptionCode ? `${eventPath}/register` : buildLoginPath(eventPath)}
+                                variant="primary"
+                                className="mt-5"
+                            >
+                                {showReceptionCode ? '参加登録へ進む' : 'ログイン'}
+                            </ButtonLink>
+                        </Card>
                     )}
-                </Card>
-            )}
 
-            {/* ログイン中の参加者のみ（出欠登録用トークンでは表示しない） */}
-            {showReceptionCode && attendance && attendance.status !== 'ABSENCE' && (
-                <Card as="section" className="mt-6">
-                    <h2 className="text-lg font-semibold text-gray-900">受付用QRコード</h2>
-                    <p className="mt-1 text-sm text-gray-600">当日の受付でこのQRコードを提示してください。</p>
-                    <Image
-                        src={`/api/events/${groupId}/${eventId}/reception-code`}
-                        alt="受付用QRコード"
-                        width={220}
-                        height={220}
-                        unoptimized
-                        className="mt-4 rounded-md border border-gray-200 bg-white"
-                    />
-                </Card>
-            )}
+                    {event.allowVisitorListSharing && showReceptionCode && attendance && (
+                        <Card as="section">
+                            <h2 className="text-lg font-bold">出席者の一覧</h2>
+                            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                                {isAttending
+                                    ? 'このイベントでは、出席者同士で氏名の一覧を見られます。'
+                                    : 'このイベントでは出席者の一覧が共有されます。出席と回答すると閲覧できます。'}
+                            </p>
+                            {isAttending && (
+                                <ButtonLink href={`${eventPath}/attendees`} size="sm" className="mt-3">
+                                    出席者の一覧を見る
+                                </ButtonLink>
+                            )}
+                        </Card>
+                    )}
+                </div>
+
+                {/* ログイン中の参加者のみ（出欠登録用トークンでは表示しない） */}
+                {showReceptionCode && attendance && attendance.status !== 'ABSENCE' && (
+                    <Card as="section" className="flex flex-col items-center gap-5 sm:flex-row sm:items-start">
+                        <Image
+                            src={`/api/events/${groupId}/${eventId}/reception-code`}
+                            alt="受付用QRコード"
+                            width={220}
+                            height={220}
+                            unoptimized
+                            className="shrink-0 rounded-md border bg-white"
+                        />
+                        <div className="self-start">
+                            <h2 className="text-lg font-bold">受付用QRコード</h2>
+                            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                                当日の受付で、このQRコードを見せてください。
+                            </p>
+                        </div>
+                    </Card>
+                )}
+            </div>
         </Page>
+    );
+}
+
+/** 回答期限を過ぎた後に表示する、変更できない回答 */
+function ClosedAnswer({ attendance }: { attendance: AttendancePayload }) {
+    return (
+        <>
+            <p className="mt-4 text-2xl font-bold">{ATTENDANCE_LABELS[attendance.status]}</p>
+            {attendance.comment && (
+                <p className="mt-2 leading-relaxed whitespace-pre-wrap wrap-anywhere">{attendance.comment}</p>
+            )}
+            <Message tone="muted" className="mt-3">
+                回答期限を過ぎたため、変更できません。変更がある場合は、主催者に連絡してください。
+            </Message>
+        </>
     );
 }

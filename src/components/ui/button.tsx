@@ -6,33 +6,29 @@ import { cn } from '@/lib/utils';
 
 const buttonVariants = cva(
     [
-        'inline-flex items-center justify-center gap-2 rounded-md font-semibold transition',
-        'outline-none focus-visible:ring-2 focus-visible:ring-blue-300',
-        'disabled:cursor-not-allowed disabled:opacity-60',
+        'inline-flex items-center justify-center gap-2 rounded-md font-bold whitespace-nowrap transition-colors',
+        // 強制カラーでは背景色が消えるため、透明な枠線でボタンの形を示す
+        'border border-transparent',
+        'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background',
+        'disabled:cursor-not-allowed disabled:opacity-50',
     ],
     {
         variants: {
             variant: {
-                /** 主要な操作 */
-                primary: 'bg-blue-600 text-white shadow-sm hover:bg-blue-700',
-                /** 会費に関する操作 */
-                accent: 'bg-indigo-600 text-white shadow-sm hover:bg-indigo-700',
-                /** 取り込みなどの追加操作 */
-                success: 'bg-emerald-600 text-white shadow-sm hover:bg-emerald-700',
+                /** 主要な操作（1つの領域に1つまで） */
+                primary: 'bg-primary text-primary-foreground hover:bg-primary-hover',
                 /** 補助的な操作・画面遷移 */
-                secondary: 'border border-gray-200 bg-white text-gray-700 shadow-sm hover:border-gray-300',
+                secondary: 'border-input bg-card text-foreground hover:bg-muted',
                 /** 削除などの取り消せない操作 */
-                danger: 'border border-red-200 text-red-700 hover:bg-red-50',
+                danger: 'text-destructive hover:bg-absent-soft',
                 /** 枠のない操作 */
-                ghost: 'text-gray-700 hover:bg-gray-200',
-                /** 枠のない主要な操作 */
-                ghostPrimary: 'text-blue-600 hover:bg-blue-100',
+                ghost: 'text-primary hover:bg-accent',
             },
             size: {
-                xs: 'px-3 py-1 text-xs',
-                sm: 'px-3 py-2 text-sm',
-                md: 'px-4 py-2 text-sm',
-                lg: 'px-6 py-2 text-base',
+                xs: 'min-h-8 px-2.5 py-1 text-xs',
+                sm: 'min-h-9 px-3 py-1.5 text-sm',
+                md: 'min-h-11 px-5 py-2 text-sm',
+                lg: 'min-h-12 px-6 py-2 text-base',
             },
         },
         defaultVariants: {

@@ -6,11 +6,15 @@ import LogoutButton from '@/components/logoutButton';
 import { Page, PageHeader } from '@/components/page';
 
 import ProfileEditor from './_components/editor';
+import { listPasskeys } from './actions';
+import ThemeSettings from './_components/themeSettings';
 import PasskeySettings from '@/components/passkeySettings';
 import { users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
+import { THEME_COOKIE, parseTheme } from '@/utils/theme';
 import { eq } from 'drizzle-orm';
+import { cookies } from 'next/headers';
 import { forbidden, notFound } from 'next/navigation';
 
 
@@ -30,17 +34,19 @@ export default async function SettingsPage() {
         .from(users)
         .where(eq(users.id, jwt.user.id));
     if (!user) notFound();
+    const passkeys = await listPasskeys();
+    const cookieStore = await cookies();
+    const theme = parseTheme(cookieStore.get(THEME_COOKIE)?.value);
     return (
         <Page width="3xl" className="space-y-6">
             <Breadcrumbs items={[{ label: 'マイページ', href: '/mypage' }, { label: '設定' }]} />
             <PageHeader
-                label="設定"
-                title="アカウント情報"
-                description="ログイン中のアカウント名を変更できます。"
+                title="設定"
                 actions={<LogoutButton />}
             />
             <ProfileEditor email={user.email} name={user.name} onProfileUpdate={updateProfile} />
-            <PasskeySettings />
+            <PasskeySettings passkeys={passkeys} />
+            <ThemeSettings initialTheme={theme} />
         </Page>
     );
 }

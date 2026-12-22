@@ -12,12 +12,14 @@ import { Page, PageHeader } from '@/components/page';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/form';
-import { Alert, Message } from '@/components/ui/message';
+import { Alert } from '@/components/ui/message';
+
+import type { FormEvent } from 'react';
 
 type SubmitState = 'idle' | 'submitting' | 'done' | 'error';
 
 const statusMessages: Record<string, { tone: 'success' | 'error'; text: string }> = {
-    completed: { tone: 'success', text: '本登録が完了しました。イベントの参加者として登録されました。' },
+    completed: { tone: 'success', text: '参加登録が完了しました。' },
     unauthorized: { tone: 'error', text: '認証情報を確認できませんでした。もう一度メールのリンクから実行してください。' },
     closed: { tone: 'error', text: 'このイベントの受付は終了しています。' },
     'token-invalid': { tone: 'error', text: '登録トークンが無効または期限切れです。再度お申し込みください。' },
@@ -43,7 +45,8 @@ export default function EventRegisterPage() {
     }, [status]);
     const hideForm = resultMessage?.tone === 'success';
 
-    const handleSubmit = async () => {
+    const handleSubmit = async (event: FormEvent) => {
+        event.preventDefault();
         if (!groupId || !eventId) return;
         if (!name.trim() || !email.trim()) {
             setSubmitState('error');
@@ -72,7 +75,7 @@ export default function EventRegisterPage() {
             }
 
             setSubmitState('done');
-            setMessage('確認メールを送信しました。メール内URLを開くと本登録が完了します。');
+            setMessage('確認メールを送信しました。メールのリンクを開くと、参加登録が完了します。');
         } catch (e) {
             console.error(e);
             setSubmitState('error');
@@ -81,50 +84,54 @@ export default function EventRegisterPage() {
     };
 
     return (
-        <Page width="xl">
-            <Card>
-                <PageHeader
-                    className="mb-6"
-                    label="イベント参加登録"
-                    title="新規会員登録"
-                    description="名前とメールアドレスを入力し、確認メールから本登録を完了してください。"
-                />
+        <Page width="xl" className="space-y-6">
+            <PageHeader
+                title="イベントの参加登録"
+                description={!hideForm && '名前とメールアドレスを入力すると、確認メールが届きます。メールのリンクを開くと登録が完了します。'}
+            />
 
-                {resultMessage && <Alert tone={resultMessage.tone} className="mb-4">{resultMessage.text}</Alert>}
+            {resultMessage && submitState === 'idle' && <Alert tone={resultMessage.tone}>{resultMessage.text}</Alert>}
 
-                {hideForm ? (
-                    <ButtonLink href={`/event/${groupId}/${eventId}`}>イベントページへ</ButtonLink>
-                ) : (
-                    <div className="space-y-4">
-                        <Field label="名前">
+            {hideForm ? (
+                <ButtonLink href={`/event/${groupId}/${eventId}`} variant="primary">イベントページへ</ButtonLink>
+            ) : (
+                <Card>
+                    <form onSubmit={handleSubmit} className="space-y-5">
+                        <Field label="名前" required>
                             <Input
                                 type="text"
+                                autoComplete="name"
                                 value={name}
                                 onChange={(event) => setName(event.target.value)}
                                 placeholder="例: 山田 太郎"
                             />
                         </Field>
 
-                        <Field label="メールアドレス">
+                        <Field label="メールアドレス" required>
                             <Input
                                 type="email"
+                                autoComplete="email"
                                 value={email}
                                 onChange={(event) => setEmail(event.target.value)}
-                                placeholder="example@example.com"
+                                placeholder="you@example.com"
                             />
                         </Field>
 
-                        {message && <Message tone={submitState === 'error' ? 'error' : 'success'}>{message}</Message>}
+                        {message && (
+                            <Alert tone={submitState === 'error' ? 'error' : 'success'} role="status">{message}</Alert>
+                        )}
 
-                        <div className="flex flex-wrap items-center gap-3 pt-2">
-                            <Button onClick={handleSubmit} disabled={submitState === 'submitting'}>
-                                {submitState === 'submitting' ? '送信中…' : '登録する'}
+                        <div className="flex flex-wrap items-center gap-3">
+                            <Button type="submit" disabled={submitState === 'submitting'}>
+                                {submitState === 'submitting' ? '送信中…' : '確認メールを送る'}
                             </Button>
-                            <ButtonLink href={`/event/${groupId}/${eventId}`}>イベントページへ戻る</ButtonLink>
+                            <ButtonLink href={`/event/${groupId}/${eventId}`} variant="ghost">
+                                イベントページへ戻る
+                            </ButtonLink>
                         </div>
-                    </div>
-                )}
-            </Card>
+                    </form>
+                </Card>
+            )}
         </Page>
     );
 }

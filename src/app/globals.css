@@ -1,48 +1,55 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark {
+  &:is([data-theme="dark"] *) {
+    @slot;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    &:is(:root:not([data-theme]) *) {
+      @slot;
+    }
+  }
+}
 
 @theme inline {
+  --font-sans: var(--font-body), "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-present: var(--present);
+  --color-present-soft: var(--present-soft);
+  --color-present-ink: var(--present-ink);
+  --color-partial: var(--partial);
+  --color-partial-soft: var(--partial-soft);
+  --color-partial-ink: var(--partial-ink);
+  --color-absent: var(--absent);
+  --color-absent-soft: var(--absent-soft);
+  --color-absent-ink: var(--absent-ink);
+  --color-opened: var(--opened);
+  --color-opened-soft: var(--opened-soft);
+  --color-opened-ink: var(--opened-ink);
+  --color-unanswered: var(--unanswered);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
 }
 
 /*
@@ -50,6 +57,10 @@
  * 送信されるメール（src/utils/mailHtml.ts の RICH_TEXT_STYLES）と同じ見た目にする
  */
 .tiptap.ProseMirror {
+  /* メールは常に白い背景で届くため、ダークモードでも同じ色で編集する */
+  color-scheme: only light;
+  background-color: #ffffff;
+  color: #111827;
   font-size: 15px;
   line-height: 1.8;
   overflow-wrap: anywhere;
@@ -87,7 +98,7 @@
 }
 
 .tiptap.ProseMirror a {
-  color: #2563eb;
+  color: #005366;
   text-decoration: underline;
 }
 
@@ -98,7 +109,7 @@
 }
 
 .tiptap.ProseMirror img.ProseMirror-selectednode {
-  outline: 2px solid #3b82f6;
+  outline: 2px solid var(--ring);
 }
 
 .tiptap.ProseMirror hr {
@@ -118,72 +129,63 @@
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  /*
+   * 配色はOSの設定に従う（設定画面で固定した場合は data-theme で上書きする）。
+   * `only` を付けて宣言し、ブラウザの強制ダークモードなどに色を自動で変換させない
+   */
+  color-scheme: only light;
+  --radius: 0.375rem;
+
+  /* 操作や現在地を示す色は青緑のみとし、ほかの色は出欠などの状態にだけ使う */
+  --background: light-dark(oklch(0.975 0.005 200), oklch(0.19 0.012 215));
+  --foreground: light-dark(oklch(0.24 0.02 215), oklch(0.93 0.008 205));
+  --card: light-dark(oklch(1 0 0), oklch(0.235 0.014 215));
+  --card-foreground: var(--foreground);
+  --popover: light-dark(oklch(1 0 0), oklch(0.27 0.015 215));
+  --popover-foreground: var(--foreground);
+  --primary: light-dark(oklch(0.42 0.075 212), oklch(0.78 0.09 205));
+  --primary-hover: light-dark(oklch(0.35 0.065 214), oklch(0.85 0.08 203));
+  --primary-foreground: light-dark(oklch(1 0 0), oklch(0.2 0.03 215));
+  --secondary: light-dark(oklch(0.95 0.008 205), oklch(0.31 0.015 215));
+  --secondary-foreground: var(--foreground);
+  --muted: light-dark(oklch(0.965 0.006 205), oklch(0.275 0.014 215));
+  --muted-foreground: light-dark(oklch(0.47 0.02 215), oklch(0.74 0.015 210));
+  --accent: light-dark(oklch(0.94 0.025 208), oklch(0.34 0.045 210));
+  --accent-foreground: light-dark(oklch(0.34 0.065 214), oklch(0.9 0.05 205));
+  --destructive: light-dark(oklch(0.5 0.18 25), oklch(0.76 0.13 22));
+  --destructive-foreground: light-dark(oklch(1 0 0), oklch(0.2 0.04 25));
+  --border: light-dark(oklch(0.89 0.01 210), oklch(0.35 0.015 215));
+  --input: light-dark(oklch(0.72 0.018 212), oklch(0.55 0.018 212));
+  --ring: light-dark(oklch(0.6 0.1 212), oklch(0.72 0.1 208));
+
+  /* 出欠・処理結果の状態（-soft: 背景、-ink: 文字） */
+  --present: light-dark(oklch(0.62 0.14 152), oklch(0.66 0.14 152));
+  --present-soft: light-dark(oklch(0.95 0.035 155), oklch(0.31 0.05 155));
+  --present-ink: light-dark(oklch(0.38 0.09 155), oklch(0.87 0.1 155));
+  --partial: light-dark(oklch(0.77 0.15 78), oklch(0.78 0.14 78));
+  --partial-soft: light-dark(oklch(0.96 0.045 88), oklch(0.33 0.05 80));
+  --partial-ink: light-dark(oklch(0.43 0.09 68), oklch(0.89 0.09 85));
+  --absent: light-dark(oklch(0.6 0.18 25), oklch(0.65 0.17 25));
+  --absent-soft: light-dark(oklch(0.955 0.022 20), oklch(0.32 0.07 22));
+  --absent-ink: light-dark(oklch(0.44 0.15 25), oklch(0.87 0.06 20));
+  --opened: light-dark(oklch(0.68 0.06 245), oklch(0.66 0.07 245));
+  --opened-soft: light-dark(oklch(0.95 0.018 245), oklch(0.33 0.04 250));
+  --opened-ink: light-dark(oklch(0.41 0.07 250), oklch(0.87 0.05 245));
+  --unanswered: light-dark(oklch(0.82 0.01 215), oklch(0.5 0.012 215));
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: only dark;
+  }
+}
+
+:root[data-theme="light"] {
+  color-scheme: only light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: only dark;
 }
 
 @layer base {
@@ -193,5 +195,32 @@
 
   body {
     @apply bg-background text-foreground;
+    line-break: strict;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+    word-break: auto-phrase;
+  }
+
+  button:not(:disabled), select:not(:disabled), summary {
+    cursor: pointer;
+  }
+}
+
+/*
+ * OSのハイコントラスト（強制カラー）は利用者が必要として選んだ配色のため、打ち消さない。
+ * 背景色だけで示している選択状態は消えてしまうので、システムの選択色で示す
+ */
+@media (forced-colors: active) {
+  [aria-pressed="true"],
+  label:has(input[type="radio"]:checked) {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  label:has(input[type="radio"]:checked) * {
+    color: inherit;
   }
 }

@@ -4,6 +4,7 @@
 'use server';
 
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { refresh } from 'next/cache';
 import { z } from 'zod';
 
 import { AttendanceType } from '@/db/enums';
@@ -268,9 +269,8 @@ export async function getFeeData(groupId: string, eventId: string): Promise<FeeD
  * @param groupId - グループID
  * @param eventId - イベントID
  * @param amount - 標準会費（円）
- * @returns 適用後の会費の設定状況
  */
-export async function applyStandardFee(groupId: string, eventId: string, amount: number): Promise<ActionResult<FeeData>> {
+export async function applyStandardFee(groupId: string, eventId: string, amount: number): Promise<ActionResult> {
     await requireEventManager(groupId, eventId);
     const parsed = z.number().int().nonnegative().safeParse(amount);
     if (!parsed.success) return failure('0以上の数値を入力してください');
@@ -297,7 +297,8 @@ export async function applyStandardFee(groupId: string, eventId: string, amount:
             });
     });
 
-    return success(await buildFeeData(eventId));
+    refresh();
+    return success();
 }
 
 
@@ -321,7 +322,7 @@ export async function addMember(
     if (!parsed.success) return failure('メールアドレスが正しくありません');
 
     const database = await getDatabase();
-    return await database.transaction(async (tx) => {
+    const result = await database.transaction(async (tx): Promise<ActionResult<string>> => {
         const [event] = await tx
             .select({ registrationEndsAt: events.registrationEndsAt })
             .from(events)
@@ -341,6 +342,8 @@ export async function addMember(
 
         return success(user.id);
     });
+    if (result.ok) refresh();
+    return result;
 }
 
 
@@ -358,6 +361,7 @@ export async function removeMember(groupId: string, eventId: string, userId: str
         .where(and(eq(attendances.eventId, eventId), eq(attendances.userId, userId)))
         .returning({ userId: attendances.userId });
     if (deleted.length === 0) return failure('参加者が見つかりません');
+    refresh();
     return success();
 }
 
@@ -552,6 +556,7 @@ export async function importMembers(groupId: string, eventId: string, form: Form
         mailUndeliverable = await recordDeliveryResults(eventId, result);
     }
 
+    refresh();
     return success<ImportSummary>({
         dataRows,
         validRows: parsedRows.length,

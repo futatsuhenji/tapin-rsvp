@@ -5,6 +5,7 @@
 'use server';
 
 import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { refresh } from 'next/cache';
 import { z } from 'zod';
 
 import { AttendanceType } from '@/db/enums';
@@ -155,6 +156,7 @@ export async function createInvitation(groupId: string, eventId: string, input: 
         }
         throw e;
     }
+    refresh();
     return success();
 }
 
@@ -169,7 +171,7 @@ export async function createInvitation(groupId: string, eventId: string, input: 
 export async function updateInvitation(groupId: string, eventId: string, input: InvitationInput): Promise<ActionResult> {
     await requireEventManager(groupId, eventId);
     const database = await getDatabase();
-    return await database.transaction(async (tx) => {
+    const result = await database.transaction(async (tx): Promise<ActionResult> => {
         if (await isInvitationSent(tx, eventId)) return failure('送信済みの招待メールは編集できません');
         const [existing] = await tx
             .select({ eventId: eventMails.eventId })
@@ -186,6 +188,8 @@ export async function updateInvitation(groupId: string, eventId: string, input: 
         await tx.update(eventMails).set(data).where(eq(eventMails.eventId, eventId));
         return success();
     });
+    if (result.ok) refresh();
+    return result;
 }
 
 
@@ -263,6 +267,7 @@ export async function sendInvitation(
     }
 
     const undeliverable = await recordDeliveryResults(eventId, result);
+    refresh();
 
     const summary: SendSummary = {
         total: jobs.length,
@@ -318,7 +323,7 @@ export async function saveSmtpSetting(groupId: string, eventId: string, input: S
     const payload = parsed.data;
 
     const database = await getDatabase();
-    return await database.transaction(async (tx) => {
+    const result = await database.transaction(async (tx): Promise<ActionResult> => {
         if (!payload.enabled) {
             await tx.delete(eventSmtpSettings).where(eq(eventSmtpSettings.eventId, eventId));
             return success();
@@ -347,4 +352,6 @@ export async function saveSmtpSetting(groupId: string, eventId: string, input: S
 
         return success();
     });
+    if (result.ok) refresh();
+    return result;
 }

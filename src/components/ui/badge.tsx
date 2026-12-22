@@ -7,14 +7,13 @@ import { cn } from '@/lib/utils';
 import type { AttendanceType } from '@/db/enums';
 
 const BADGE_TONES = {
-    gray: 'bg-gray-100 text-gray-700',
-    green: 'bg-emerald-100 text-emerald-800',
-    sky: 'bg-sky-100 text-sky-800',
-    amber: 'bg-amber-100 text-amber-800',
-    red: 'bg-red-100 text-red-800',
-    indigo: 'bg-indigo-100 text-indigo-800',
+    gray: 'bg-secondary text-muted-foreground',
+    green: 'bg-present-soft text-present-ink',
+    blue: 'bg-opened-soft text-opened-ink',
+    amber: 'bg-partial-soft text-partial-ink',
+    red: 'bg-absent-soft text-absent-ink',
     /** 特に注意が必要な状態 */
-    alert: 'bg-red-600 text-white',
+    alert: 'bg-destructive text-destructive-foreground',
 } as const;
 
 type BadgeTone = keyof typeof BADGE_TONES;
@@ -25,7 +24,7 @@ export function Badge({ tone = 'gray', className, ...properties }: React.Compone
     return (
         <span
             className={cn(
-                'inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold',
+                'inline-flex items-center rounded-sm px-2 py-0.5 text-xs font-bold whitespace-nowrap',
                 BADGE_TONES[tone],
                 className,
             )}
@@ -47,6 +46,6 @@ export function AttendanceBadge({ status, opened = false }: {
     /** 未回答の場合に、招待メールを開封済みであることを示す */
     opened?: boolean;
 }) {
-    if (status === 'UNANSWERED' && opened) return <Badge tone="sky">未回答（開封済）</Badge>;
+    if (status === 'UNANSWERED' && opened) return <Badge tone="blue">未回答（開封済）</Badge>;
     return <Badge tone={ATTENDANCE_TONES[status]}>{ATTENDANCE_LABELS[status]}</Badge>;
 }
