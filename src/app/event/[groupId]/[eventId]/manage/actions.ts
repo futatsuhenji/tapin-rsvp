@@ -10,11 +10,10 @@ import { AttendanceType } from '@/db/enums';
 import { attendanceHistories, attendances, eventFees, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
-import { buildAttendanceLink } from '@/utils/attendance';
 import { parseCsv, resolveColumnIndex } from '@/utils/csv';
-import { getEventMailSender, textToHtml } from '@/utils/eventMail';
+import { getEventMailSender } from '@/utils/eventMail';
 import { recordDeliveryResults, sendMails } from '@/utils/mailSender';
-import { getVisitorListSharingNotice } from '@/utils/visitorListSharing';
+import { buildInvitationMail } from '@/utils/mailTemplates';
 
 import type { ActionResult } from '@/utils/action';
 
@@ -461,8 +460,6 @@ export async function importMembers(groupId: string, eventId: string, form: Form
         return failure('回答期限を過ぎています');
     }
 
-    const sharingNotice = getVisitorListSharingNotice(event.allowVisitorListSharing);
-
     const mailSent = event.eventMail
         ? (await database.$count(attendances, and(eq(attendances.eventId, eventId), isNotNull(attendances.attendance)))) > 0
         : false;
@@ -520,33 +517,21 @@ export async function importMembers(groupId: string, eventId: string, form: Form
 
     if (event.eventMail && registration.mailTargets.length > 0) {
         const eventMail = event.eventMail;
-        const button = (label: string, href: string, color: string) =>
-            `<a href="${href}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:${color};color:#fff;text-decoration:none;font-weight:600;">${label}</a>`;
-
-        const jobs = registration.mailTargets.map((target) => {
-            const attendLink = buildAttendanceLink({ origin, groupId, eventId, token: target.secret, action: 'attend' });
-            const absenceLink = buildAttendanceLink({ origin, groupId, eventId, token: target.secret, action: 'absence' });
-
-            const html = `
-                <div style="font-size:14px;line-height:1.6;">
-                    ${textToHtml(eventMail.content || '')}
-                    ${sharingNotice.html}
-                    <div style="margin-top:16px;display:flex;gap:12px;align-items:center;">
-                        ${button('出席', attendLink, '#2563eb')}
-                        ${button('欠席', absenceLink, '#dc2626')}
-                    </div>
-                </div>
-            `;
-            return {
-                key: target.userId,
-                message: {
-                    to: target.email,
-                    subject: eventMail.title,
-                    html: `<!DOCTYPE html><html lang="ja"><body>${html}</body></html>`,
-                    text: `${eventMail.content || ''}${sharingNotice.text}\n\n出席: ${attendLink}\n欠席: ${absenceLink}`,
-                },
-            };
-        });
+        const jobs = registration.mailTargets.map((target) => ({
+            key: target.userId,
+            message: {
+                to: target.email,
+                subject: eventMail.title,
+                ...buildInvitationMail({
+                    origin,
+                    groupId,
+                    eventId,
+                    token: target.secret,
+                    content: eventMail.content || '',
+                    allowVisitorListSharing: event.allowVisitorListSharing,
+                }),
+            },
+        }));
 
         const sender = await getEventMailSender(database, eventId);
         const result = await sendMails(sender, jobs).finally(() => sender.close());

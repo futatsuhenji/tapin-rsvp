@@ -10,8 +10,9 @@ import { AttendanceType } from '@/db/enums';
 import { attendances, events, receptions, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
-import { getEventMailSender, textToHtml } from '@/utils/eventMail';
+import { getEventMailSender } from '@/utils/eventMail';
 import { recordDeliveryResults, sendMails } from '@/utils/mailSender';
+import { buildAnnouncementMail } from '@/utils/mailTemplates';
 
 import type { Database } from '@/lib/database';
 import type { ActionResult } from '@/utils/action';
@@ -104,13 +105,13 @@ export async function sendMemberMail(
     if (recipients.size === 0) return failure('送信対象がありません');
 
     const sender = await getEventMailSender(database, eventId);
-    const html = `<!DOCTYPE html><html lang="ja"><body><div style="font-size:14px;line-height:1.7;">${textToHtml(parsed.data.content, 12)}</div></body></html>`;
+    const body = buildAnnouncementMail(parsed.data.content);
 
     const result = await sendMails(
         sender,
         [...recipients.values()].map((recipient) => ({
             key: recipient.id,
-            message: { to: recipient.email, subject: parsed.data.title, text: parsed.data.content, html },
+            message: { to: recipient.email, subject: parsed.data.title, ...body },
         })),
     ).finally(() => sender.close());
 

@@ -67,34 +67,3 @@ export async function getEventMailSender(
         close: () => transporter.close(),
     };
 }
-
-
-/**
- * HTMLの特殊文字をエスケープする。
- *
- * @param text - エスケープする文字列
- * @returns エスケープ済みの文字列
- */
-export function escapeHtml(text: string): string {
-    return text
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll('\'', '&#39;');
-}
-
-
-/**
- * プレーンテキストを行ごとの段落からなるHTMLに変換する。
- *
- * @param text - プレーンテキスト
- * @param marginBottom - 段落の下余白（px）
- * @returns HTML
- */
-export function textToHtml(text: string, marginBottom = 8): string {
-    return (text || '')
-        .split('\n')
-        .map((line) => `<p style="margin: 0 0 ${marginBottom}px;">${escapeHtml(line)}</p>`)
-        .join('');
-}

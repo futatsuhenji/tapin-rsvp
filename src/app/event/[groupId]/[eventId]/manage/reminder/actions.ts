@@ -10,9 +10,8 @@ import { AttendanceType } from '@/db/enums';
 import { attendances, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
-import { buildAttendanceLink } from '@/utils/attendance';
-import { DefaultMailHtml } from '@/utils/defaultMailHtml';
-import { getEventMailSender, textToHtml } from '@/utils/eventMail';
+import { getEventMailSender } from '@/utils/eventMail';
+import { buildReminderMail } from '@/utils/mailTemplates';
 
 import type { ActionResult } from '@/utils/action';
 
@@ -32,16 +31,6 @@ export type ReminderResult = {
     failed: number;
 };
 
-type ReminderContent = {
-    userName: string;
-    eventName: string;
-    schedule: string;
-    place: string | null;
-    deadline: string | null;
-    message?: string;
-};
-
-
 const dateTimeFormat = new Intl.DateTimeFormat('ja-JP', {
     timeZone: 'Asia/Tokyo',
     year: 'numeric',
@@ -54,28 +43,6 @@ const dateTimeFormat = new Intl.DateTimeFormat('ja-JP', {
 
 function formatDateTime(value: Date | null): string | null {
     return value ? dateTimeFormat.format(value) : null;
-}
-
-
-/**
- * リマインドメールの本文（プレーンテキスト）を生成する。
- *
- * @param content - 本文に記載する内容
- * @returns 本文
- */
-function buildReminderText(content: ReminderContent): string {
-    return [
-        `${content.userName} 様`,
-        '',
-        `「${content.eventName}」の出欠のご回答がまだ確認できておりません。`,
-        content.deadline
-            ? `お手数ですが、回答期限（${content.deadline}）までに下のボタンからご回答ください。`
-            : 'お手数ですが、下のボタンからご回答ください。',
-        ...(content.message ? ['', content.message] : []),
-        '',
-        ...(content.schedule ? [`日時: ${content.schedule}`] : []),
-        ...(content.place ? [`場所: ${content.place}`] : []),
-    ].join('\n');
 }
 
 
@@ -186,9 +153,11 @@ export async function sendReminder(
     let failed = 0;
     try {
         for (const target of targets) {
-            const link = (action: 'attend' | 'absence') =>
-                buildAttendanceLink({ origin, groupId, eventId, token: target.secret, action });
-            const text = buildReminderText({
+            const body = buildReminderMail({
+                origin,
+                groupId,
+                eventId,
+                token: target.secret,
                 userName: target.user.name,
                 eventName: event.name,
                 schedule,
@@ -196,20 +165,13 @@ export async function sendReminder(
                 deadline,
                 message: parsed.data || undefined,
             });
-            // 招待メールと同様に、開封確認を兼ねてロゴ画像を表示する
-            const trackingImage = [
-                `<img src="${origin}/api/events/${groupId}/${eventId}/open?token=${target.secret}"`,
-                'alt="Tap\'n logo" style="display:block;margin:24px auto 0;width:160px;height:auto;" />',
-            ].join(' ');
-            const html = DefaultMailHtml(textToHtml(text), link('attend'), link('absence'));
 
             try {
                 await sender.transporter.sendMail({
                     from: sender.from,
                     to: target.user.email,
                     subject,
-                    html: `<!DOCTYPE html><html lang="ja"><body>${html}${trackingImage}</body></html>`,
-                    text: `${text}\n\n出席: ${link('attend')}\n欠席: ${link('absence')}`,
+                    ...body,
                 });
                 sent += 1;
             } catch (e) {
