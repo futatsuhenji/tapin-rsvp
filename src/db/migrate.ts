@@ -14,6 +14,7 @@ import type { Database } from '@/lib/database';
  * @param database - データベースクライアント
  */
 export async function migrateDatabase(database: Database): Promise<void> {
+    if (process.env.NODE_ENV !== 'production') return;
     await migrate(database, { migrationsFolder: path.join(process.cwd(), 'drizzle') });
     console.log('Database migration completed successfully.');
 }

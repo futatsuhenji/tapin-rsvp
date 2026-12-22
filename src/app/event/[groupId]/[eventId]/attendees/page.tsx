@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 
-import { attendances, events, users } from '@/db/schema';
+import Breadcrumbs from '@/components/breadcrumbs';
+import { attendances, eventGroups, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
 import { hasEventManagementPermission } from '@/utils/permission';
@@ -24,8 +24,9 @@ export default async function SharedAttendeeListPage({
 
     const database = await getDatabase();
     const [event] = await database
-        .select({ groupId: events.groupId, name: events.name, allowVisitorListSharing: events.allowVisitorListSharing })
+        .select({ groupId: events.groupId, name: events.name, groupName: eventGroups.name, allowVisitorListSharing: events.allowVisitorListSharing })
         .from(events)
+        .innerJoin(eventGroups, eq(eventGroups.id, events.groupId))
         .where(eq(events.id, eventId));
     if (!event || event.groupId !== groupId) notFound();
 
@@ -59,20 +60,19 @@ export default async function SharedAttendeeListPage({
     return (
         <div className="min-h-screen bg-gray-50">
             <div className="mx-auto max-w-3xl px-4 py-10 space-y-6">
+                <Breadcrumbs
+                    items={[
+                        { label: 'マイページ', href: '/mypage' },
+                        { label: event.groupName, href: `/event/${groupId}` },
+                        { label: event.name, href: `/event/${groupId}/${eventId}` },
+                        { label: '出席者の一覧' },
+                    ]}
+                />
                 <header className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                     <div>
                         <p className="text-sm text-gray-500">出席者の一覧</p>
                         <h1 className="text-2xl font-semibold text-gray-900">{event.name}</h1>
                     </div>
-                    <Link
-                        href={`/event/${groupId}/${eventId}`}
-                        className={[
-                            'rounded-md border border-gray-200 bg-white px-3 py-2',
-                            'text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300',
-                        ].join(' ')}
-                    >
-                        イベントページへ戻る
-                    </Link>
                 </header>
 
                 {reason === null ? (

@@ -4,7 +4,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 
 import { getReminderStatus, sendReminder } from './actions';
@@ -87,15 +86,6 @@ export default function ReminderPage() {
                     <p className="text-sm text-gray-500">リマインド送信</p>
                     <h1 className="text-2xl font-semibold text-gray-900">未回答者へのリマインド</h1>
                 </div>
-                <Link
-                    href={`/event/${groupId}/${eventId}/manage`}
-                    className={[
-                        'rounded-md border border-gray-200 bg-white px-3 py-2',
-                        'text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300',
-                    ].join(' ')}
-                >
-                    ダッシュボードへ戻る
-                </Link>
             </header>
 
             <section className="space-y-4 rounded-lg border border-gray-200 bg-white p-6 shadow-sm">

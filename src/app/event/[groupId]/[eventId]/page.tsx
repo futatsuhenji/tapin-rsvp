@@ -13,6 +13,7 @@ import { getDatabase } from '@/lib/database';
 import { buildEventPageLink } from '@/utils/attendance';
 import { recordAttendanceHistory } from '@/utils/attendanceHistory';
 import { getAttendanceTokenFromCookieStore, getJwtFromCookieStore } from '@/utils/auth';
+import { buildLoginPath } from '@/utils/loginPath';
 import { sendAttendanceConfirmationMail } from '@/utils/mail';
 
 /**
@@ -40,7 +41,7 @@ async function saveAttendance(
 ): Promise<AttendancePayload | null> {
     'use server';
     const requester = await resolveRequester(eventId);
-    if (!requester) redirect('/login');
+    if (!requester) redirect(buildLoginPath(`/event/${groupId}/${eventId}`));
     const parsed = z.object({
         status: z.enum(AttendanceType),
         comment: z.string().max(1000),

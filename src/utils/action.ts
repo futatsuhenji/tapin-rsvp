@@ -3,6 +3,7 @@
 
 import 'server-only';
 
+import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 
 import { eq } from 'drizzle-orm';
@@ -10,6 +11,7 @@ import { eq } from 'drizzle-orm';
 import { events } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
+import { buildLoginPath } from '@/utils/loginPath';
 import { hasEventAccessPermission, hasEventManagementPermission } from '@/utils/permission';
 
 
@@ -55,7 +57,13 @@ export function failure(message: string): { ok: false; message: string } {
  */
 export async function requireUser(): Promise<{ id: string; email: string }> {
     const jwt = await getJwtFromCookieStore();
-    if (!jwt) redirect('/login');
+    if (!jwt) {
+        // Server Actionの呼び出し元ページを、ログイン後の戻り先にする
+        const requestHeaders = await headers();
+        const referer = requestHeaders.get('referer');
+        const source = referer ? URL.parse(referer) : null;
+        redirect(source ? buildLoginPath(`${source.pathname}${source.search}`) : '/login');
+    }
     return jwt.user;
 }
 

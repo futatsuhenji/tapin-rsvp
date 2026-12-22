@@ -8,6 +8,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
+import Breadcrumbs from '@/components/breadcrumbs';
 
 export type AttendanceStatus = 'PRESENCE' | 'PRESENCE_PARTIALLY' | 'ABSENCE' | 'UNANSWERED';
 
@@ -114,7 +115,18 @@ export default function EventParticipantPage({
         <div className="min-h-screen bg-gray-50">
             <div className="mx-auto max-w-5xl px-4 py-10">
                 <header className="mb-8">
-                    <p className="text-sm text-gray-500">{event.groupName}</p>
+                    {/* 出欠登録用トークンではマイページなどを利用できないため、リンクを表示しない */}
+                    {showReceptionCode ? (
+                        <Breadcrumbs
+                            items={[
+                                { label: 'マイページ', href: '/mypage' },
+                                { label: event.groupName, href: `/event/${groupId}` },
+                                { label: event.name },
+                            ]}
+                        />
+                    ) : (
+                        <p className="text-sm text-gray-500">{event.groupName}</p>
+                    )}
                     <div className="flex flex-wrap items-center gap-3 justify-between">
                         <h1 className="mt-2 text-3xl font-semibold text-gray-900">{event.name}</h1>
                         {manageInfo.isManager && (
