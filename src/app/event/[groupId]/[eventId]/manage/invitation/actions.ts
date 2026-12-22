@@ -11,18 +11,14 @@ import { AttendanceType } from '@/db/enums';
 import { attendances, eventMails, eventSmtpSettings, events, users } from '@/db/schema';
 import { PgErrorCode, getDatabase, isPgError } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
-import { buildAttendanceLink } from '@/utils/attendance';
 import { getEventMailSender } from '@/utils/eventMail';
 import { isInvitationSent } from '@/utils/invitation';
 import { recordDeliveryResults, sendMails } from '@/utils/mailSender';
 import { buildInvitationMail } from '@/utils/mailTemplates';
-import { htmlToPlainText } from '@/utils/mailText';
-import { getVisitorListSharingNotice } from '@/utils/visitorListSharing';
 
 import type { JSONContent } from '@tiptap/react';
 import type { ActionResult } from '@/utils/action';
 import type { MailMessage } from '@/utils/mailSender';
-import type { MailBody } from '@/utils/mailTemplates';
 
 
 export type Invitation = {
@@ -83,42 +79,6 @@ const smtpSchema = z.object({
     fromName: z.string().trim().max(255).optional(),
     fromEmail: z.email().optional(),
 });
-
-
-function appendTrackingPicture(html: string, logoUrl: string): string {
-    const logo = `<img src="${logoUrl}" alt="Tap'n logo" style="display:block;margin:24px auto 0;width:160px;height:auto;" />`;
-    return `${html}${logo}`;
-}
-
-
-/** リッチエディタで作成した招待メールの本文を生成する */
-function buildCustomInvitationMail({ origin, groupId, eventId, token, customHtml, allowVisitorListSharing }: {
-    origin: string;
-    groupId: string;
-    eventId: string;
-    token: string;
-    customHtml: string;
-    allowVisitorListSharing: boolean;
-}): MailBody {
-    const attendLink = buildAttendanceLink({ origin, groupId, eventId, token, action: 'attend' });
-    const absenceLink = buildAttendanceLink({ origin, groupId, eventId, token, action: 'absence' });
-    const trackingPixelUrl = `${origin}/api/events/${groupId}/${eventId}/open?token=${token}`;
-    const sharingNotice = getVisitorListSharingNotice(allowVisitorListSharing);
-    const html = `
-                <div style="font-size:14px;line-height:1.6;">
-                    ${customHtml}
-                    ${sharingNotice.html}
-                    <div style="margin-top:16px;display:flex;gap:12px;align-items:center;">
-                        <a href="${attendLink}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-weight:600;">出席</a>
-                        <a href="${absenceLink}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#dc2626;color:#fff;text-decoration:none;font-weight:600;">欠席</a>
-                    </div>
-                </div>
-            `;
-    return {
-        html: `<!DOCTYPE html><html lang="ja"><body>${appendTrackingPicture(html, trackingPixelUrl)}</body></html>`,
-        text: `${htmlToPlainText(customHtml)}${sharingNotice.text}\n\n出席: ${attendLink}\n欠席: ${absenceLink}`,
-    };
-}
 
 
 function toCustomJson(customJson: JSONContent, customHtml?: string): CustomMail {
@@ -272,15 +232,18 @@ export async function sendInvitation(
     const allowVisitorListSharing = Boolean(sharing?.allowVisitorListSharing);
 
     const jobs = attendees.map((attendee) => {
-        const source = { origin, groupId, eventId, token: attendee.secret };
-        const body = customHtml
-            ? buildCustomInvitationMail({ ...source, customHtml, allowVisitorListSharing })
-            : buildInvitationMail({ ...source, content: mail.content || '', allowVisitorListSharing });
-
         const message: MailMessage = {
             to: attendee.user.email,
             subject: attendee.attendance === null ? mail.title : `【再送】${mail.title}`,
-            ...body,
+            ...buildInvitationMail({
+                origin,
+                groupId,
+                eventId,
+                token: attendee.secret,
+                content: mail.content || '',
+                customHtml,
+                allowVisitorListSharing,
+            }),
         };
         return { key: attendee.userId, message };
     });

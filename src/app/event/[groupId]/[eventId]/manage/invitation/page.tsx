@@ -13,6 +13,7 @@ import { Checkbox, Field, Input, Textarea } from '@/components/ui/form';
 import { Alert, Message } from '@/components/ui/message';
 
 import { plainTextToDocument } from '@/hooks/useRichMailEditor';
+import { buildInvitationPreview } from '@/utils/mailTemplates';
 import { htmlToPlainText } from '@/utils/mailText';
 import { VISITOR_LIST_SHARING_NOTICE } from '@/utils/visitorListSharing';
 import type { JSONContent } from '@tiptap/react';
@@ -107,6 +108,7 @@ export default function EventInvitationPage() {
     });
     const [isSaving, setIsSaving] = useState(false);
     const [isSending, setIsSending] = useState(false);
+    const [saveState, setSaveState] = useState<SaveState>('idle');
     const [isOpenEditor, setIsOpenEditor] = useState(false);
     // リッチエディタの最新の内容（エディタから随時同期される）
     const [customJson, setCustomJson] = useState<JSONContent | null>(null);
@@ -134,6 +136,7 @@ export default function EventInvitationPage() {
     const handleEditorChange = useCallback(({ json, html }: { json: JSONContent; html: string }) => {
         setCustomJson(json);
         setCustomHtml(html);
+        setSaveState('idle');
     }, []);
 
     const openAdvancedEditor = () => {
@@ -230,24 +233,21 @@ export default function EventInvitationPage() {
     /**
      * メールを保存する。高度な編集を使用している場合は、リッチエディタの最新の内容を保存する。
      *
-     * @param custom - 保存するリッチエディタの内容（省略時は同期済みの最新の内容）
      * @returns 保存に成功したかどうか
      */
-    const handleSave = async (custom?: { json: JSONContent; html: string }): Promise<boolean> => {
+    const handleSave = async (): Promise<boolean> => {
         if (!groupId || !eventId) return false;
         setIsSaving(true);
         try {
-            const json = custom?.json ?? customJson;
-            const html = custom?.html ?? customHtml;
-            const useCustom = (custom !== undefined || isOpenEditor) && json !== null;
+            const useCustom = isOpenEditor && customJson !== null;
             const basePayload: InvitationInput = {
                 title: mail.title,
                 // 高度な編集の内容もプレーンテキストとして保持しておく（通常モードへの切替時などに利用）
-                content: useCustom ? htmlToPlainText(html) : mail.body,
+                content: useCustom ? htmlToPlainText(customHtml) : mail.body,
             };
             if (useCustom) {
-                basePayload.customJson = json;
-                basePayload.customHtml = html || undefined;
+                basePayload.customJson = customJson;
+                basePayload.customHtml = customHtml || undefined;
             }
             const result = mode === 'create'
                 ? await createInvitation(groupId, eventId, basePayload)
@@ -270,7 +270,13 @@ export default function EventInvitationPage() {
         }
     };
 
+    const handleSaveClick = async () => {
+        setSaveState('saving');
+        setSaveState(await handleSave() ? 'saved' : 'error');
+    };
+
     const handleSend = async () => {
+        setSaveState('idle');
         if (!groupId || !eventId) return;
         if (mode !== 'view') {
             const saved = await handleSave();
@@ -303,6 +309,7 @@ export default function EventInvitationPage() {
 
     const switchToNormalMode = async () => {
         if (!canEdit || !groupId || !eventId) return;
+        if (!globalThis.confirm('文字の書式や画像、リンク先は失われます。通常モードに切り替えますか？')) return;
         const plain = customHtml ? htmlToPlainText(customHtml) : mail.body;
         setIsSaving(true);
         try {
@@ -384,7 +391,10 @@ export default function EventInvitationPage() {
                         type="text"
                         value={mail.title}
                         disabled={isMailDisabled}
-                        onChange={(e) => setMail({ ...mail, title: e.target.value })}
+                        onChange={(e) => {
+                            setMail({ ...mail, title: e.target.value });
+                            setSaveState('idle');
+                        }}
                     />
                 </Field>
 
@@ -392,23 +402,24 @@ export default function EventInvitationPage() {
                 {isOpenEditor ? (
                     <RichMailEditor
                         key={editorKey}
-                        open
                         initialJson={editorSeed}
-                        forcePreview={mode === 'view'}
-                        readOnly={mode === 'view'}
+                        readOnly={!canEdit}
                         onChange={handleEditorChange}
-                        onSave={async ({ json, html }) => {
-                            if (!canEdit) return;
-                            const saved = await handleSave({ json, html });
-                            alert(saved ? '保存しました' : '保存に失敗しました');
-                        }}
+                        renderPreview={(html) => buildInvitationPreview({
+                            content: '',
+                            customHtml: html,
+                            allowVisitorListSharing: visitorListSharing,
+                        })}
                     />
                 ) : (
                     <Field label="メール本文">
                         <Textarea
                             value={mail.body}
                             disabled={isMailDisabled}
-                            onChange={(e) => setMail({ ...mail, body: e.target.value })}
+                            onChange={(e) => {
+                                setMail({ ...mail, body: e.target.value });
+                                setSaveState('idle');
+                            }}
                             rows={12}
                         />
                     </Field>
@@ -539,11 +550,14 @@ export default function EventInvitationPage() {
             <footer className="mt-4 flex flex-wrap items-center gap-4">
                 {canEdit ? (
                     <>
-                        {!forceAdvanced && (
-                            <Button variant="ghostPrimary" size="lg" onClick={() => void handleSave()} disabled={isBusy}>
-                                保存
-                            </Button>
-                        )}
+                        <Button
+                            variant="secondary"
+                            size="lg"
+                            onClick={() => void handleSaveClick()}
+                            disabled={isBusy || isMailDisabled}
+                        >
+                            {saveState === 'saving' ? '保存中…' : '保存'}
+                        </Button>
                         <Button
                             variant="ghostPrimary"
                             size="lg"
@@ -561,6 +575,10 @@ export default function EventInvitationPage() {
                         <Button size="lg" onClick={handleSend} disabled={isBusy}>
                             {isSending ? '送信中…' : 'メール送信'}
                         </Button>
+                        <div role="status">
+                            {saveState === 'saved' && <Message tone="success">メールを保存しました</Message>}
+                            {saveState === 'error' && <Message tone="error">メールの保存に失敗しました</Message>}
+                        </div>
                     </>
                 ) : (
                     <>

@@ -453,7 +453,7 @@ export async function importMembers(groupId: string, eventId: string, form: Form
     const event = await database.query.events.findFirst({
         where: eq(events.id, eventId),
         columns: { registrationEndsAt: true, allowVisitorListSharing: true },
-        with: { eventMail: { columns: { title: true, content: true } } },
+        with: { eventMail: { columns: { title: true, content: true, custom: true } } },
     });
     if (!event) throw new Error('Event not found');
     if (event.registrationEndsAt && event.registrationEndsAt < new Date()) {
@@ -517,6 +517,7 @@ export async function importMembers(groupId: string, eventId: string, form: Form
 
     if (event.eventMail && registration.mailTargets.length > 0) {
         const eventMail = event.eventMail;
+        const customHtml = (eventMail.custom as { html?: string | null } | null)?.html ?? null;
         const jobs = registration.mailTargets.map((target) => ({
             key: target.userId,
             message: {
@@ -528,6 +529,7 @@ export async function importMembers(groupId: string, eventId: string, form: Form
                     eventId,
                     token: target.secret,
                     content: eventMail.content || '',
+                    customHtml,
                     allowVisitorListSharing: event.allowVisitorListSharing,
                 }),
             },

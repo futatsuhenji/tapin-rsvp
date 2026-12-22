@@ -57,6 +57,40 @@ export function mailText(text: string): string {
 }
 
 
+// エディタの表示（src/app/globals.css の .tiptap）と同じ見た目にする
+const HEADING_STYLE = 'margin:16px 0 8px;line-height:1.5;font-weight:700;';
+const RICH_TEXT_STYLES: Record<string, string> = {
+    p: 'margin:0;',
+    h1: `${HEADING_STYLE}font-size:24px;`,
+    h2: `${HEADING_STYLE}font-size:20px;`,
+    h3: `${HEADING_STYLE}font-size:17px;`,
+    ul: 'margin:8px 0;padding-left:24px;',
+    ol: 'margin:8px 0;padding-left:24px;',
+    a: `color:${COLORS.primary};`,
+    img: 'display:block;max-width:100%;height:auto;margin:8px 0;border:0;',
+    hr: `margin:16px 0;border:0;border-top:1px solid ${COLORS.border};`,
+    blockquote: `margin:8px 0;padding-left:12px;border-left:3px solid ${COLORS.border};`,
+    pre: 'margin:8px 0;white-space:pre-wrap;',
+};
+
+/**
+ * リッチエディタで作成した本文に、メール用のインラインスタイルを付与する。
+ *
+ * @param html - リッチエディタが出力したHTML（サニタイズ済み）
+ * @returns HTML
+ */
+export function mailRichText(html: string): string {
+    const styled = html
+        .replace(/(?:<p><\/p>)+$/, '') // エディタが末尾に補う空の段落を取り除く
+        .replaceAll('<p></p>', '<p><br></p>') // 空行の高さを保つ
+        .replaceAll(
+            /<(p|h[1-3]|ul|ol|a|img|hr|blockquote|pre)(?=[\s/>])/g,
+            (_, tag: string) => `<${tag} style="${RICH_TEXT_STYLES[tag]}"`,
+        );
+    return `<div style="margin:0 0 16px;">${styled}</div>`;
+}
+
+
 /**
  * 補足の文を生成する。
  *
@@ -87,7 +121,7 @@ export function mailHeading(text: string): string {
  * @returns HTML
  */
 export function mailLink(label: string, href: string): string {
-    return `<a href="${escapeHtml(href)}" style="color:${COLORS.primary};">${escapeHtml(label)}</a>`;
+    return `<a href="${escapeHtml(href)}" target="_blank" style="color:${COLORS.primary};">${escapeHtml(label)}</a>`;
 }
 
 

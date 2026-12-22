@@ -3,38 +3,37 @@
 
 'use client';
 
+import { useState } from 'react';
+
+import { Button } from '@/components/ui/button';
 import { InsertDialog, InsertDialogField } from './insertDialog';
 
-type Properties = {
-    open: boolean;
-    title?: string;
-
-    linkUrl: string;
-    setLinkUrl: (v: string) => void;
-
+export default function LinkDialog({ initialUrl, onCancel, onConfirm, onRemove }: {
+    /** 選択範囲に設定済みのリンク先（未設定の場合は空文字列） */
+    initialUrl: string;
     onCancel: () => void;
-    onConfirm: (linkUrl: string) => void;
-
-    helperText?: string;
-};
-
-export default function LinkDialog({
-    open,
-    title = 'リンクを設定',
-    linkUrl,
-    setLinkUrl,
-    onCancel,
-    onConfirm,
-    helperText = '',
-}: Properties) {
-    if (!open) return null;
+    /** 設定できない場合は、その理由を返す */
+    onConfirm: (url: string) => string | null;
+    onRemove: () => void;
+}) {
+    const [url, setUrl] = useState(initialUrl);
+    const [error, setError] = useState<string | null>(null);
 
     return (
-        <InsertDialog title={title} helperText={helperText} onCancel={onCancel} onConfirm={() => onConfirm(linkUrl)}>
+        <InsertDialog
+            title={initialUrl ? 'リンクを編集' : 'リンクを設定'}
+            confirmLabel="設定"
+            error={error}
+            extraAction={initialUrl && (
+                <Button variant="danger" className="mr-auto" onClick={onRemove}>リンクを解除</Button>
+            )}
+            onCancel={onCancel}
+            onConfirm={() => setError(onConfirm(url))}
+        >
             <InsertDialogField
-                label="URL"
-                value={linkUrl}
-                onChange={setLinkUrl}
+                label="リンク先のURL"
+                value={url}
+                onChange={setUrl}
                 placeholder="https://example.com"
                 autoFocus
             />

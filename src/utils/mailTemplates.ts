@@ -13,9 +13,11 @@ import {
     mailHeading,
     mailLink,
     mailNote,
+    mailRichText,
     mailText,
 } from '@/utils/mailHtml';
-import { getVisitorListSharingNotice } from '@/utils/visitorListSharing';
+import { htmlToPlainText } from '@/utils/mailText';
+import { VISITOR_LIST_SHARING_NOTICE } from '@/utils/visitorListSharing';
 
 
 /** メールの本文 */
@@ -64,27 +66,56 @@ function buildAnswerSection(links: ReturnType<typeof buildLinks>): MailBody {
 }
 
 
+/** 招待メールの内容 */
+type InvitationContent = {
+    /** 管理者が入力した本文（プレーンテキスト） */
+    content: string;
+    /** リッチエディタで作成した本文（使用していない場合は null） */
+    customHtml: string | null;
+    allowVisitorListSharing: boolean;
+};
+
+function renderInvitationHtml(
+    { content, customHtml, allowVisitorListSharing }: InvitationContent,
+    links: ReturnType<typeof buildLinks>,
+): string {
+    return mailDocument({
+        body: [
+            customHtml ? mailRichText(customHtml) : mailText(content),
+            allowVisitorListSharing && mailNote(VISITOR_LIST_SHARING_NOTICE),
+            buildAnswerSection(links).html,
+        ].filter(Boolean).join(''),
+        logoUrl: links.logo,
+    });
+}
+
 /**
- * 標準の招待メールの本文を生成する。
+ * 招待メールの本文を生成する。
  *
  * @param source - リンクの生成に用いる情報と、招待メールの内容
  * @returns メールの本文
  */
-export function buildInvitationMail({ content, allowVisitorListSharing, ...source }: AttendeeLinkSource & {
-    /** 管理者が入力した本文 */
-    content: string;
-    allowVisitorListSharing: boolean;
-}): MailBody {
+export function buildInvitationMail({ content, customHtml, allowVisitorListSharing, ...source }:
+AttendeeLinkSource & InvitationContent): MailBody {
     const links = buildLinks(source);
-    const answer = buildAnswerSection(links);
-    const sharingNotice = getVisitorListSharingNotice(allowVisitorListSharing).text.trim();
     return {
-        html: mailDocument({
-            body: [mailText(content), sharingNotice && mailNote(sharingNotice), answer.html].join(''),
-            logoUrl: links.logo,
-        }),
-        text: [content, sharingNotice, answer.text].filter(Boolean).join('\n\n'),
+        html: renderInvitationHtml({ content, customHtml, allowVisitorListSharing }, links),
+        text: [
+            customHtml ? htmlToPlainText(customHtml) : content,
+            allowVisitorListSharing && VISITOR_LIST_SHARING_NOTICE,
+            buildAnswerSection(links).text,
+        ].filter(Boolean).join('\n\n'),
     };
+}
+
+/**
+ * 招待メールのプレビュー用のHTML文書を生成する。回答用のリンクは機能しない。
+ *
+ * @param content - 招待メールの内容
+ * @returns HTML文書
+ */
+export function buildInvitationPreview(content: InvitationContent): string {
+    return renderInvitationHtml(content, { attend: '#', absence: '#', eventPage: '#', logo: '/logo.png' });
 }
 
 
