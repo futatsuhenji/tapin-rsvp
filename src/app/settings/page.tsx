@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import Link from 'next/link';
-
+import Breadcrumbs from '@/components/breadcrumbs';
 import LogoutButton from '@/components/logoutButton';
 
 import ProfileEditor from './_components/editor';
@@ -33,6 +32,7 @@ export default async function SettingsPage() {
     return (
         <div className="min-h-screen bg-gray-50">
             <div className="mx-auto max-w-3xl px-4 py-10 space-y-6">
+                <Breadcrumbs items={[{ label: 'マイページ', href: '/mypage' }, { label: '設定' }]} />
                 <header className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                     <div>
                         <p className="text-sm text-gray-500">設定</p>
@@ -41,16 +41,6 @@ export default async function SettingsPage() {
                     </div>
                     <div className="flex flex-wrap gap-2">
                         <LogoutButton />
-                        <Link
-                            href="/mypage"
-                            className={[
-                                'inline-flex items-center justify-center rounded-md border border-gray-200',
-                                'bg-white px-4 py-2',
-                                'text-sm font-semibold text-gray-700 shadow-sm hover:border-gray-300',
-                            ].join(' ')}
-                        >
-                            マイページに戻る
-                        </Link>
                     </div>
                 </header>
                 <ProfileEditor email={user.email} name={user.name} onProfileUpdate={updateProfile} />

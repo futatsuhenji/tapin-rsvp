@@ -7,6 +7,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
+import Breadcrumbs from '@/components/breadcrumbs';
+
 export type GroupDetail = {
     id: string;
     name: string;
@@ -141,6 +143,13 @@ export default function GroupManagePage({
     return (
         <div className="min-h-screen bg-gray-50">
             <div className="mx-auto max-w-6xl px-4 py-10 space-y-8">
+                <Breadcrumbs
+                    items={[
+                        { label: 'マイページ', href: '/mypage' },
+                        { label: group.name, href: `/event/${groupId}` },
+                        { label: 'グループ管理' },
+                    ]}
+                />
                 <header className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                     <div>
                         <p className="text-sm text-gray-500">グループ管理</p>

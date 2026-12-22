@@ -4,6 +4,7 @@
 import { and, asc, eq, exists, or } from 'drizzle-orm';
 import Link from 'next/link';
 
+import Breadcrumbs from '@/components/breadcrumbs';
 import { attendances, eventAdministrators, eventGroupAdministrators, eventGroups, events } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
@@ -47,7 +48,7 @@ export default async function EventListPage({ params }: { params: Promise<{ grou
     const userId = jwt.user.id;
 
     // グループオーナー / 管理者確認
-    const [group] = await database.select({ ownerId: eventGroups.ownerId }).from(eventGroups).where(eq(eventGroups.id, groupId));
+    const [group] = await database.select({ name: eventGroups.name, ownerId: eventGroups.ownerId }).from(eventGroups).where(eq(eventGroups.id, groupId));
 
     if (!group) notFound();
 
@@ -97,25 +98,20 @@ export default async function EventListPage({ params }: { params: Promise<{ grou
     return (
         <div className="min-h-screen bg-gray-50">
             <div className="mx-auto max-w-6xl px-4 py-10 space-y-6">
+                <Breadcrumbs items={[{ label: 'マイページ', href: '/mypage' }, { label: group.name }]} />
                 <header className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                     <div>
                         <p className="text-sm text-gray-500">イベント一覧</p>
-                        <h1 className="text-3xl font-semibold text-gray-900">グループのイベント</h1>
+                        <h1 className="text-3xl font-semibold text-gray-900">{group.name}</h1>
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                        <Link
-                            href="/mypage"
-                            className="rounded-md border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300"
-                        >
-                            マイページへ
-                        </Link>
+                    {(isGroupOwner || isGroupAdmin) && (
                         <Link
                             href={`/group/${groupId}/manage`}
                             className="rounded-md border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300"
                         >
                             グループ管理へ
                         </Link>
-                    </div>
+                    )}
                 </header>
 
                 {eventList.length === 0 ? (

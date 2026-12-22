@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
     DropdownMenu,
@@ -75,14 +74,6 @@ export default function MailSendManagePage() {
                     <header className="mb-6">
                         <h1 className="text-2xl">メール送信
                         </h1>
-                        <div className="mt-3">
-                            <Link
-                                href={`/event/${groupId}/${eventId}/manage`}
-                                className="inline-flex items-center rounded-md border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300"
-                            >
-                                ダッシュボードへ戻る
-                            </Link>
-                        </div>
 
                     </header>
                     <div className="mb-4">

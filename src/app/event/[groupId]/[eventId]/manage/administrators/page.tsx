@@ -114,12 +114,6 @@ export default function AdministratorsPage() {
                     <p className="max-w-3xl text-slate-100">オーナーに加えて複数の管理者を招待できます。メールアドレスで追加し、必要に応じて権限を整理してください。</p>
                     <div className="mt-2 flex flex-wrap gap-3">
                         <Link
-                            href={`/event/${groupId}/${eventId}/manage`}
-                            className="inline-flex items-center gap-2 rounded-md bg-white/10 px-4 py-2 text-sm font-semibold text-white ring-1 ring-white/30 transition hover:bg-white/20"
-                        >
-                            ダッシュボードへ戻る
-                        </Link>
-                        <Link
                             href={`/event/${groupId}/${eventId}`}
                             className="inline-flex items-center gap-2 rounded-md bg-white px-4 py-2 text-sm font-semibold text-slate-900 shadow-sm transition hover:bg-slate-100"
                         >
