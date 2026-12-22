@@ -50,7 +50,8 @@ export async function getAdministrators(groupId: string, eventId: string): Promi
 
     return [
         { ...owner, role: 'owner', addedAt: null },
-        ...admins.map((admin) => ({
+        // イベントの作成時にオーナーも管理者として登録されるため、重複を除く
+        ...admins.filter((admin) => admin.user.id !== owner.id).map((admin) => ({
             ...admin.user,
             role: 'admin' as const,
             addedAt: admin.createdAt.toISOString(),
