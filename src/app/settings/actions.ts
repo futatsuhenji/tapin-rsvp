@@ -8,6 +8,7 @@ import {
     verifyRegistrationResponse,
 } from '@simplewebauthn/server';
 import { and, asc, eq } from 'drizzle-orm';
+import { cookies } from 'next/headers';
 
 import { passkeys } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
@@ -19,9 +20,27 @@ import {
     credentialResponseSchema,
     getRelyingParty,
 } from '@/utils/passkey';
+import { THEME_COOKIE, THEME_COOKIE_MAX_AGE_SECONDS, parseTheme } from '@/utils/theme';
 
 import type { PublicKeyCredentialCreationOptionsJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
 import type { ActionResult } from '@/utils/action';
+import type { Theme } from '@/utils/theme';
+
+
+/**
+ * このブラウザで使用する配色を保存する。
+ *
+ * @param theme - 配色の設定
+ */
+export async function saveTheme(theme: Theme): Promise<void> {
+    const cookieStore = await cookies();
+    cookieStore.set(THEME_COOKIE, parseTheme(theme), {
+        maxAge: THEME_COOKIE_MAX_AGE_SECONDS,
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+    });
+}
 
 
 /** 登録済みのパスキー */
