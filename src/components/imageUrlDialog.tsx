@@ -3,51 +3,42 @@
 
 'use client';
 
+import { useState } from 'react';
+
 import { InsertDialog, InsertDialogField } from './insertDialog';
 
-type Properties = {
-    open: boolean;
-    title?: string;
-
-    imageUrl: string;
-    setImageUrl: (v: string) => void;
-
-    imageAlt: string;
-    setImageAlt: (v: string) => void;
-
+export default function ImageUrlDialog({ onCancel, onConfirm }: {
     onCancel: () => void;
-    onConfirm: () => void;
-
-    helperText?: string;
-};
-
-export default function ImageUrlDialog({
-    open,
-    title = '画像URLを挿入',
-    imageUrl,
-    setImageUrl,
-    imageAlt,
-    setImageAlt,
-    onCancel,
-    onConfirm,
-    helperText = '注：メールでは外部画像が既定でブロックされる場合があります。本文が画像依存にならないようにしてください。',
-}: Properties) {
-    if (!open) return null;
+    /** 挿入できない場合は、その理由を返す */
+    onConfirm: (url: string, alt: string) => string | null;
+}) {
+    const [url, setUrl] = useState('');
+    const [alt, setAlt] = useState('');
+    const [error, setError] = useState<string | null>(null);
 
     return (
-        <InsertDialog title={title} helperText={helperText} onCancel={onCancel} onConfirm={onConfirm}>
+        <InsertDialog
+            title="画像を挿入"
+            confirmLabel="挿入"
+            helperText="受信者の設定によっては画像が表示されません。日時や場所などの大事な情報は、本文にも文字で書いてください。"
+            error={error}
+            onCancel={onCancel}
+            onConfirm={() => setError(onConfirm(url, alt))}
+        >
             <InsertDialogField
-                label="画像URL（必須）"
-                value={imageUrl}
-                onChange={setImageUrl}
-                placeholder="https://example.com/image.png"
+                label="画像のURL"
+                value={url}
+                onChange={setUrl}
+                placeholder="https://example.com/map.png"
+                hint="PNG・JPEG・GIF形式に対応しています。"
                 autoFocus
             />
             <InsertDialogField
-                label="代替テキスト（任意）"
-                value={imageAlt}
-                onChange={setImageAlt}
-                placeholder="例：会場地図"
+                label="画像の説明（任意）"
+                value={alt}
+                onChange={setAlt}
+                placeholder="例: 会場の地図"
+                hint="画像が表示されないときに、代わりに表示されます。"
             />
         </InsertDialog>
     );

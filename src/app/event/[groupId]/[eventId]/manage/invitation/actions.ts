@@ -11,13 +11,10 @@ import { AttendanceType } from '@/db/enums';
 import { attendances, eventMails, eventSmtpSettings, events, users } from '@/db/schema';
 import { PgErrorCode, getDatabase, isPgError } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
-import { buildAttendanceLink } from '@/utils/attendance';
-import { DefaultMailHtml } from '@/utils/defaultMailHtml';
-import { getEventMailSender, textToHtml } from '@/utils/eventMail';
+import { getEventMailSender } from '@/utils/eventMail';
 import { isInvitationSent } from '@/utils/invitation';
 import { recordDeliveryResults, sendMails } from '@/utils/mailSender';
-import { htmlToPlainText } from '@/utils/mailText';
-import { getVisitorListSharingNotice } from '@/utils/visitorListSharing';
+import { buildInvitationMail } from '@/utils/mailTemplates';
 
 import type { JSONContent } from '@tiptap/react';
 import type { ActionResult } from '@/utils/action';
@@ -82,12 +79,6 @@ const smtpSchema = z.object({
     fromName: z.string().trim().max(255).optional(),
     fromEmail: z.email().optional(),
 });
-
-
-function appendTrackingPicture(html: string, logoUrl: string): string {
-    const logo = `<img src="${logoUrl}" alt="Tap'n logo" style="display:block;margin:24px auto 0;width:160px;height:auto;" />`;
-    return `${html}${logo}`;
-}
 
 
 function toCustomJson(customJson: JSONContent, customHtml?: string): CustomMail {
@@ -238,34 +229,21 @@ export async function sendInvitation(
         .select({ allowVisitorListSharing: events.allowVisitorListSharing })
         .from(events)
         .where(eq(events.id, eventId));
-    const sharingNotice = getVisitorListSharingNotice(Boolean(sharing?.allowVisitorListSharing));
+    const allowVisitorListSharing = Boolean(sharing?.allowVisitorListSharing);
 
     const jobs = attendees.map((attendee) => {
-        const attendLink = buildAttendanceLink({ origin, groupId, eventId, token: attendee.secret, action: 'attend' });
-        const absenceLink = buildAttendanceLink({ origin, groupId, eventId, token: attendee.secret, action: 'absence' });
-        const trackingPixelUrl = `${origin}/api/events/${groupId}/${eventId}/open?token=${attendee.secret}`;
-
-        const html = customHtml
-            ? `
-                <div style="font-size:14px;line-height:1.6;">
-                    ${customHtml}
-                    ${sharingNotice.html}
-                    <div style="margin-top:16px;display:flex;gap:12px;align-items:center;">
-                        <a href="${attendLink}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-weight:600;">出席</a>
-                        <a href="${absenceLink}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#dc2626;color:#fff;text-decoration:none;font-weight:600;">欠席</a>
-                    </div>
-                </div>
-            `
-            : DefaultMailHtml(`${textToHtml(mail.content || '')}${sharingNotice.html}`, attendLink, absenceLink);
-
-        const body = customHtml ? htmlToPlainText(customHtml) : (mail.content || '');
-        const text = `${body}${sharingNotice.text}\n\n出席: ${attendLink}\n欠席: ${absenceLink}`;
-
         const message: MailMessage = {
             to: attendee.user.email,
             subject: attendee.attendance === null ? mail.title : `【再送】${mail.title}`,
-            html: `<!DOCTYPE html><html lang="ja"><body>${appendTrackingPicture(html, trackingPixelUrl)}</body></html>`,
-            text,
+            ...buildInvitationMail({
+                origin,
+                groupId,
+                eventId,
+                token: attendee.secret,
+                content: mail.content || '',
+                customHtml,
+                allowVisitorListSharing,
+            }),
         };
         return { key: attendee.userId, message };
     });

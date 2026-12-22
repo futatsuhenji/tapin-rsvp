@@ -24,6 +24,7 @@ import {
     verifyEmailOtp,
 } from '@/utils/auth';
 import { getEnvironmentValueOrThrow } from '@/utils/environ';
+import { buildLoginMail } from '@/utils/mailTemplates';
 import {
     PASSKEY_CHALLENGE_TTL_SECONDS,
     consumeChallenge,
@@ -61,29 +62,7 @@ export async function requestEmailVerification(email: string, redirectUrl?: stri
         from: `Tap'n出欠 <${await getEnvironmentValueOrThrow('SMTP_USER')}>`,
         to: parsed.data.email,
         subject: '【Tap\'n出欠】メールアドレス認証',
-        html: `
-            <!DOCTYPE html>
-            <html lang="ja">
-                <body>
-                    <p>Tap'n出欠をご利用いただき、ありがとうございます。</p>
-                    <p>以下のリンクをクリックして、メールアドレスの認証を完了してください。</p>
-                    <p><a href="${verifyUrl.toString()}">メールアドレスを認証する</a></p>
-                    <p>または、ログイン画面で以下の確認コードを入力してください。</p>
-                    <p style="font-size:24px;font-weight:bold;letter-spacing:4px;">${code}</p>
-                    <p>このリンクと確認コードの有効期限は5分間です。</p>
-                    <p>もしこのメールに心当たりがない場合は、破棄してください。</p>
-                </body>
-            </html>
-        `,
-        text: [
-            'Tap\'n出欠をご利用いただき、ありがとうございます。',
-            '以下のリンクをクリックして、メールアドレスの認証を完了してください。',
-            verifyUrl.toString(),
-            '',
-            `または、ログイン画面で確認コード「${code}」を入力してください。`,
-            'このリンクと確認コードの有効期限は5分間です。',
-            'もしこのメールに心当たりがない場合は、破棄してください。',
-        ].join('\n'),
+        ...buildLoginMail({ verifyUrl: verifyUrl.toString(), code }),
     });
     return success();
 }

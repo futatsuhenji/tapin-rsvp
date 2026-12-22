@@ -1,64 +1,31 @@
-/* eslint-disable unicorn/no-this-outside-of-class -- Tiptap の拡張は this 経由でエディタにアクセスする */
 // SPDX-FileCopyrightText: 2026 iise2xqyz <iise2xqyz@gmail.com>
 // SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
 'use client';
 
-import { useEffect, useMemo, useState, useCallback } from 'react';
 import DOMPurify from 'isomorphic-dompurify';
-import { useEditor, JSONContent } from '@tiptap/react';
+import { useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
-import HorizontalRule from '@tiptap/extension-horizontal-rule';
 import { TextStyle } from '@tiptap/extension-text-style';
 import Color from '@tiptap/extension-color';
-import HardBreak from '@tiptap/extension-hard-break';
-import { Extension } from '@tiptap/core';
 
+import type { Editor, JSONContent } from '@tiptap/react';
 
-const EnterAsHardBreak = Extension.create({
-    name: 'enterAsHardBreak',
-    addKeyboardShortcuts() {
-        return {
-            Enter: () => {
-                const view = this.editor.view;
-                const isComposing =
-                    view !== undefined &&
-                    'composing' in view &&
-                    Boolean((view as { composing?: boolean }).composing);
-
-                if (isComposing) return false;
-                return this.editor.commands.setHardBreak();
-            },
-            'Shift-Enter': () => this.editor.commands.splitBlock(),
-        };
-    },
-});
-
-function isSafeImgUrl(url: string): boolean {
-    try {
-        const u = new URL(url);
-        if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
-        const path = u.pathname.toLowerCase();
-        return /\.(png|jpe?g|webp|gif|svg)$/.test(path);
-    } catch {
-        return false;
-    }
-}
-
-function isSafeHttpUrl(url: string): boolean {
-    try {
-        const u = new URL(url);
-        return u.protocol === 'http:' || u.protocol === 'https:';
-    } catch {
-        return false;
-    }
-}
 
 /** 空のエディタ内容（空のテキストノードはスキーマ上不正なため含めない） */
 const EMPTY_DOCUMENT: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }] };
+
+function parseHttpUrl(url: string): URL | null {
+    try {
+        const parsed = new URL(url);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed : null;
+    } catch {
+        return null;
+    }
+}
 
 /**
  * エディタが出力したHTMLを、メール本文として許可するタグ・属性のみに絞り込む。
@@ -73,177 +40,97 @@ export function sanitizeMailHtml(html: string): string {
             'ul', 'ol', 'li', 'span', 'h1', 'h2', 'h3',
             'blockquote', 'code', 'pre',
         ],
-        ALLOWED_ATTR: ['href', 'target', 'rel', 'src', 'alt', 'style'],
+        ALLOWED_ATTR: ['href', 'target', 'rel', 'src', 'alt', 'style', 'start'],
     });
 }
 
 /**
- * プレーンテキストをエディタの内容（JSON）に変換する。改行は改行（hardBreak）として保持する。
+ * プレーンテキストをエディタの内容（JSON）に変換する。1行を1つの段落とする。
  *
  * @param text - 変換するプレーンテキスト
  * @returns エディタの内容
  */
 export function plainTextToDocument(text: string): JSONContent {
     if (!text) return EMPTY_DOCUMENT;
-    const lines = text.replaceAll('\r\n', '\n').split('\n');
-    const content: JSONContent[] = [];
-    for (const [index, line] of lines.entries()) {
-        if (index > 0) content.push({ type: 'hardBreak' });
-        if (line) content.push({ type: 'text', text: line });
-    }
-    return { type: 'doc', content: [{ type: 'paragraph', content }] };
+    return {
+        type: 'doc',
+        content: text.replaceAll('\r\n', '\n').split('\n').map((line) => (
+            line ? { type: 'paragraph', content: [{ type: 'text', text: line }] } : { type: 'paragraph' }
+        )),
+    };
 }
 
-export function useRichMailEditor(initialJson?: JSONContent | null, options?: { editable?: boolean }) {
-    const [currentColor, setCurrentColor] = useState('#000000');
-    const [blockType, setBlockType] = useState<'p' | 'h1' | 'h2' | 'h3'>('p');
-    const [editorTick, setEditorTick] = useState(0);
+/**
+ * 画像を挿入する。
+ *
+ * @param editor - エディタ
+ * @param url - 画像のURL
+ * @param alt - 代替テキスト
+ * @returns 挿入できない理由（挿入した場合は null）
+ */
+export function insertImage(editor: Editor, url: string, alt: string): string | null {
+    const parsed = parseHttpUrl(url.trim());
+    if (!parsed) return 'URLは https:// から入力してください';
+    // SVG・WebPは、表示できないメールクライアントがあるため受け付けない
+    if (!/\.(?:png|jpe?g|gif)$/i.test(parsed.pathname)) {
+        return 'PNG・JPEG・GIF形式の画像のURL（末尾が .png / .jpg / .gif）を入力してください';
+    }
+    editor.chain().focus().setImage({ src: parsed.href, alt: alt.trim() }).run();
+    return null;
+}
 
-    const editor = useEditor({
+/**
+ * 選択範囲にリンクを設定する。文字を選択していない場合は、URLをリンクとして挿入する。
+ *
+ * @param editor - エディタ
+ * @param url - リンク先のURL
+ * @returns 設定できない理由（設定した場合は null）
+ */
+export function setLink(editor: Editor, url: string): string | null {
+    const href = parseHttpUrl(url.trim())?.href;
+    if (!href) return 'URLは https:// から入力してください';
+    const attributes = { href, target: '_blank', rel: 'noopener noreferrer' };
+    if (editor.state.selection.empty && !editor.isActive('link')) {
+        editor.chain().focus()
+            .insertContent({ type: 'text', text: url.trim(), marks: [{ type: 'link', attrs: attributes }] })
+            .run();
+    } else {
+        editor.chain().focus().extendMarkRange('link').setLink(attributes).run();
+    }
+    return null;
+}
+
+/**
+ * メール本文を書式付きで編集するエディタを初期化する。
+ *
+ * @param initialJson - 初期内容
+ * @param editable - 編集できるかどうか
+ * @returns エディタ（初期化中は null）
+ */
+export function useRichMailEditor(initialJson: JSONContent | null, editable: boolean): Editor | null {
+    return useEditor({
         immediatelyRender: false,
-        editable: options?.editable ?? true,
+        // 選択範囲の書式をツールバーに反映する
+        shouldRerenderOnTransaction: true,
+        editable,
         extensions: [
             StarterKit.configure({
                 heading: { levels: [1, 2, 3] },
-                hardBreak: false,
-                // 以下は個別に設定を与えて登録するため、StarterKit側では無効化する（重複登録の防止）
-                link: false,
-                horizontalRule: false,
+                link: false, // 個別に設定を与えて登録する
             }),
-            HardBreak.configure({ keepMarks: true }),
-            EnterAsHardBreak,
-            Link.configure({
-                openOnClick: false,
-                autolink: true,
-                linkOnPaste: true,
-            }),
+            Link.configure({ openOnClick: false, autolink: true, linkOnPaste: true }),
             Image.configure({ inline: false, allowBase64: false }),
-            HorizontalRule,
             TextStyle,
             Color,
         ],
         content: initialJson ?? EMPTY_DOCUMENT,
         editorProps: {
             attributes: {
-                class: 'tiptap min-h-[260px] rounded border border-slate-300 p-3 focus:outline-none',
+                'class': 'tiptap min-h-[260px] p-4 focus:outline-none',
+                'role': 'textbox',
+                'aria-multiline': 'true',
+                'aria-label': 'メール本文',
             },
         },
     });
-
-    const rawHtml = editor?.getHTML() ?? '';
-    const sanitizedHtml = useMemo(() => sanitizeMailHtml(rawHtml), [rawHtml]);
-
-    // blockType 同期
-    useEffect(() => {
-        if (!editor) return;
-
-        const sync = () => {
-            if (editor.isActive('heading', { level: 1 })) setBlockType('h1');
-            else if (editor.isActive('heading', { level: 2 })) setBlockType('h2');
-            else if (editor.isActive('heading', { level: 3 })) setBlockType('h3');
-            else setBlockType('p');
-        };
-
-        sync();
-        editor.on('selectionUpdate', sync);
-        editor.on('transaction', sync);
-        return () => {
-            editor.off('selectionUpdate', sync);
-            editor.off('transaction', sync);
-        };
-    }, [editor]);
-
-    // color 同期
-    useEffect(() => {
-        if (!editor) return;
-
-        const sync = () => {
-            const c = editor.getAttributes('textStyle')?.color;
-            setCurrentColor(c && typeof c === 'string' ? c : '#000000');
-        };
-
-        sync();
-        editor.on('selectionUpdate', sync);
-        editor.on('transaction', sync);
-        return () => {
-            editor.off('selectionUpdate', sync);
-            editor.off('transaction', sync);
-        };
-    }, [editor]);
-
-    useEffect(() => {
-        if (!editor) return;
-
-        const bump = () => setEditorTick((x) => x + 1);
-
-        editor.on('transaction', bump);
-        editor.on('selectionUpdate', bump);
-
-        return () => {
-            editor.off('transaction', bump);
-            editor.off('selectionUpdate', bump);
-        };
-    }, [editor]);
-
-
-    const insertImage = useCallback(
-        (url: string, alt?: string) => {
-            if (!editor) return { ok: false as const, reason: 'no-editor' as const };
-            const u = url.trim();
-            if (!isSafeImgUrl(u)) return { ok: false as const, reason: 'invalid-url' as const };
-
-            editor.chain().focus().setImage({ src: u, alt: alt?.trim() || undefined }).run();
-            return { ok: true as const };
-        },
-        [editor],
-    );
-
-    const toggleLink = useCallback((linkUrl: string) => {
-        if (!editor) return;
-        const trimmed = linkUrl.trim();
-        if (trimmed === '') {
-            editor.chain().focus().extendMarkRange('link').unsetLink().run();
-            return;
-        }
-        if (!isSafeHttpUrl(trimmed)) {
-            alert('リンクURLが不正です（http/https のURLを入力してください）');
-            console.log('Invalid link URL:', trimmed);
-            return;
-        }
-        editor.chain().focus().extendMarkRange('link').setLink({
-            href: trimmed,
-            target: '_blank',
-            rel: 'noopener noreferrer',
-        }).run();
-    }, [editor]);
-
-    const copyJson = useCallback(async () => {
-        if (!editor) return;
-        await navigator.clipboard.writeText(JSON.stringify(editor.getJSON(), null, 2));
-        alert('JSONをクリップボードにコピーしました');
-    }, [editor]);
-
-    const pasteJson = useCallback(() => {
-        if (!editor) return;
-        const jsonString = globalThis.prompt('貼り付けるTiptap JSONを入力してください（全体を貼り付け）');
-        if (!jsonString) return;
-        try {
-            editor.commands.setContent(JSON.parse(jsonString) as JSONContent);
-            alert('JSONから復元しました');
-        } catch {
-            alert('JSONの形式が不正です');
-        }
-    }, [editor]);
-
-    return {
-        editor,
-        sanitizedHtml,
-        currentColor,
-        setCurrentColor,
-        blockType,
-        setBlockType,
-        imageUrlActions: { insertImage, copyJson, pasteJson },
-        linkActions: { toggleLink, copyJson, pasteJson },
-        editorTick,
-    };
 }

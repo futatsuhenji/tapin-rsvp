@@ -1,33 +1,26 @@
 // SPDX-FileCopyrightText: 2026 iise2xqyz <iise2xqyz@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-only
 
-export function IconButton({
-    active,
-    disabled,
-    onClick,
-    label,
-    children,
-}: {
-    active: boolean;
-    disabled?: boolean;
+import { cn } from '@/lib/utils';
+
+export function IconButton({ active, onClick, label, children }: {
+    /** 選択範囲に適用されているかどうか（切り替えではない操作では省略する） */
+    active?: boolean;
     onClick: () => void;
     label: string;
     children: React.ReactNode;
 }) {
-    const base =
-        'inline-flex h-9 w-9 items-center justify-center rounded-md border ' +
-        'transition-colors select-none';
-    const state = active
-        ? 'bg-blue-500 text-white'
-        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50';
-    const dis = disabled ? 'opacity-50 pointer-events-none' : '';
-
     return (
         <button
             type="button"
             aria-label={label}
+            aria-pressed={active}
             title={label}
-            className={`${base} ${state} ${dis}`}
+            className={cn(
+                'inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors select-none',
+                'outline-none focus-visible:ring-2 focus-visible:ring-blue-300',
+                active ? 'bg-blue-100 text-blue-700' : 'text-gray-700 hover:bg-gray-200',
+            )}
             onClick={onClick}
         >
             {children}

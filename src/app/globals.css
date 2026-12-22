@@ -45,82 +45,76 @@
   --radius-4xl: calc(var(--radius) + 16px);
 }
 
-/* Tiptap: Tailwind preflightの list-style:none を上書き */
-.tiptap.ProseMirror ul {
-  list-style: disc !important;
-  padding-left: 1.5rem !important;
-  margin: 0.5rem 0 !important;
+/*
+ * メール本文のエディタ
+ * 送信されるメール（src/utils/mailHtml.ts の RICH_TEXT_STYLES）と同じ見た目にする
+ */
+.tiptap.ProseMirror {
+  font-size: 15px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
 }
 
-.tiptap.ProseMirror ol {
-  list-style: decimal !important;
-  padding-left: 1.5rem !important;
-  margin: 0.5rem 0 !important;
+.tiptap.ProseMirror :is(h1, h2, h3) {
+  font-weight: 700;
+  line-height: 1.5;
+  margin: 16px 0 8px;
 }
 
-.tiptap.ProseMirror li {
-  margin: 0.25rem 0;
-}
-
-/* Preview: Tailwind preflightの list-style:none を上書き */
-.mail-preview ul {
-  list-style: disc !important;
-  padding-left: 1.5rem !important;
-  margin: 0.5rem 0 !important;
-}
-
-.mail-preview ol {
-  list-style: decimal !important;
-  padding-left: 1.5rem !important;
-  margin: 0.5rem 0 !important;
-}
-
-.mail-preview li {
-  margin: 0.25rem 0 !important;
-}
-
-/* Editor headings */
 .tiptap.ProseMirror h1 {
-  font-size: 1.6rem !important;
-  font-weight: 800 !important;
-  line-height: 1.25 !important;
-  margin: 0.9rem 0 0.3rem !important;
+  font-size: 24px;
 }
 
 .tiptap.ProseMirror h2 {
-  font-size: 1.35rem !important;
-  font-weight: 700 !important;
-  line-height: 1.3 !important;
-  margin: 0.75rem 0 0.25rem !important;
+  font-size: 20px;
 }
 
 .tiptap.ProseMirror h3 {
-  font-size: 1.15rem !important;
-  font-weight: 700 !important;
-  line-height: 1.35 !important;
-  margin: 0.6rem 0 0.2rem !important;
+  font-size: 17px;
 }
 
-/* Preview headings */
-.mail-preview h1 {
-  font-size: 1.6rem !important;
-  font-weight: 800 !important;
-  line-height: 1.25 !important;
-  margin: 0.9rem 0 0.3rem !important;
+.tiptap.ProseMirror :is(ul, ol) {
+  margin: 8px 0;
+  padding-left: 24px;
 }
 
-.mail-preview h2 {
-  font-size: 1.35rem !important;
-  font-weight: 700 !important;
-  line-height: 1.3 !important;
-  margin: 0.75rem 0 0.25rem !important;
+.tiptap.ProseMirror ul {
+  list-style: disc;
 }
 
-.mail-preview h3 {
-  font-size: 1.15rem !important;
-  font-weight: 700 !important;
-  line-height: 1.35 !important;
-  margin: 0.6rem 0 0.2rem !important;
+.tiptap.ProseMirror ol {
+  list-style: decimal;
+}
+
+.tiptap.ProseMirror a {
+  color: #2563eb;
+  text-decoration: underline;
+}
+
+.tiptap.ProseMirror img {
+  max-width: 100%;
+  height: auto;
+  margin: 8px 0;
+}
+
+.tiptap.ProseMirror img.ProseMirror-selectednode {
+  outline: 2px solid #3b82f6;
+}
+
+.tiptap.ProseMirror hr {
+  margin: 16px 0;
+  border-top: 1px solid #d1d5db;
+}
+
+.tiptap.ProseMirror blockquote {
+  margin: 8px 0;
+  padding-left: 12px;
+  border-left: 3px solid #d1d5db;
+}
+
+.tiptap.ProseMirror pre {
+  margin: 8px 0;
+  white-space: pre-wrap;
 }
 
 :root {
