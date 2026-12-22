@@ -256,7 +256,7 @@ function ColorButton({ name, value, active, onClick }: {
             aria-pressed={active}
             onClick={onClick}
             className={cn(
-                'h-6 w-6 rounded border border-white outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'h-6 w-6 forced-color-adjust-none rounded border border-white outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 active ? 'ring-2 ring-foreground' : 'hover:ring-2 hover:ring-input',
             )}
             style={{ backgroundColor: value }}

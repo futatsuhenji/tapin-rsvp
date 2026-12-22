@@ -422,7 +422,7 @@ function ReceptionProgress({ reception, fee }: Pick<ReceptionData, 'reception' |
                         <span className="text-4xl font-bold text-foreground tabular-nums">{value}</span>
                         {total}
                     </p>
-                    <div aria-hidden="true" className="mt-3 h-3 overflow-hidden rounded-sm bg-secondary">
+                    <div aria-hidden="true" className="mt-3 h-3 forced-color-adjust-none overflow-hidden rounded-sm bg-secondary">
                         <div className="h-full bg-present" style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
                     </div>
                     <p className="mt-2 text-sm">{rest}</p>

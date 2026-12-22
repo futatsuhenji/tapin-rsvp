@@ -70,8 +70,8 @@ export default function ManageHeader({ groupId, eventId, groupName, eventName }:
                                             'block border-b-3 px-3 py-3 text-sm whitespace-nowrap',
                                             'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
                                             isCurrent
-                                                ? 'border-primary font-bold text-primary'
-                                                : 'border-transparent text-muted-foreground hover:text-foreground',
+                                                ? 'border-primary font-bold text-primary forced-colors:border-[Highlight]'
+                                                : 'border-transparent forced-colors:border-[Canvas] text-muted-foreground hover:text-foreground',
                                         )}
                                     >
                                         {tab.label}

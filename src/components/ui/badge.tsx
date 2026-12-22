@@ -13,7 +13,7 @@ const BADGE_TONES = {
     amber: 'bg-partial-soft text-partial-ink',
     red: 'bg-absent-soft text-absent-ink',
     /** 特に注意が必要な状態 */
-    alert: 'bg-destructive text-white',
+    alert: 'bg-destructive text-destructive-foreground',
 } as const;
 
 type BadgeTone = keyof typeof BADGE_TONES;

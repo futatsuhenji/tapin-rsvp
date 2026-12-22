@@ -1,6 +1,16 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark {
+  &:is([data-theme="dark"] *) {
+    @slot;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    &:is(:root:not([data-theme]) *) {
+      @slot;
+    }
+  }
+}
 
 @theme inline {
   --font-sans: var(--font-body), "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif;
@@ -20,6 +30,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -46,6 +57,10 @@
  * 送信されるメール（src/utils/mailHtml.ts の RICH_TEXT_STYLES）と同じ見た目にする
  */
 .tiptap.ProseMirror {
+  /* メールは常に白い背景で届くため、ダークモードでも同じ色で編集する */
+  color-scheme: only light;
+  background-color: #ffffff;
+  color: #111827;
   font-size: 15px;
   line-height: 1.8;
   overflow-wrap: anywhere;
@@ -114,44 +129,63 @@
 }
 
 :root {
-  color-scheme: light;
+  /*
+   * 配色はOSの設定に従う（設定画面で固定した場合は data-theme で上書きする）。
+   * `only` を付けて宣言し、ブラウザの強制ダークモードなどに色を自動で変換させない
+   */
+  color-scheme: only light;
   --radius: 0.375rem;
 
   /* 操作や現在地を示す色は青緑のみとし、ほかの色は出欠などの状態にだけ使う */
-  --background: oklch(0.975 0.005 200);
-  --foreground: oklch(0.24 0.02 215);
-  --card: oklch(1 0 0);
+  --background: light-dark(oklch(0.975 0.005 200), oklch(0.19 0.012 215));
+  --foreground: light-dark(oklch(0.24 0.02 215), oklch(0.93 0.008 205));
+  --card: light-dark(oklch(1 0 0), oklch(0.235 0.014 215));
   --card-foreground: var(--foreground);
-  --popover: oklch(1 0 0);
+  --popover: light-dark(oklch(1 0 0), oklch(0.27 0.015 215));
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.42 0.075 212);
-  --primary-hover: oklch(0.35 0.065 214);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.95 0.008 205);
+  --primary: light-dark(oklch(0.42 0.075 212), oklch(0.78 0.09 205));
+  --primary-hover: light-dark(oklch(0.35 0.065 214), oklch(0.85 0.08 203));
+  --primary-foreground: light-dark(oklch(1 0 0), oklch(0.2 0.03 215));
+  --secondary: light-dark(oklch(0.95 0.008 205), oklch(0.31 0.015 215));
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.965 0.006 205);
-  --muted-foreground: oklch(0.47 0.02 215);
-  --accent: oklch(0.94 0.025 208);
-  --accent-foreground: oklch(0.34 0.065 214);
-  --destructive: oklch(0.5 0.18 25);
-  --border: oklch(0.89 0.01 210);
-  --input: oklch(0.72 0.018 212);
-  --ring: oklch(0.6 0.1 212);
+  --muted: light-dark(oklch(0.965 0.006 205), oklch(0.275 0.014 215));
+  --muted-foreground: light-dark(oklch(0.47 0.02 215), oklch(0.74 0.015 210));
+  --accent: light-dark(oklch(0.94 0.025 208), oklch(0.34 0.045 210));
+  --accent-foreground: light-dark(oklch(0.34 0.065 214), oklch(0.9 0.05 205));
+  --destructive: light-dark(oklch(0.5 0.18 25), oklch(0.76 0.13 22));
+  --destructive-foreground: light-dark(oklch(1 0 0), oklch(0.2 0.04 25));
+  --border: light-dark(oklch(0.89 0.01 210), oklch(0.35 0.015 215));
+  --input: light-dark(oklch(0.72 0.018 212), oklch(0.55 0.018 212));
+  --ring: light-dark(oklch(0.6 0.1 212), oklch(0.72 0.1 208));
 
   /* 出欠・処理結果の状態（-soft: 背景、-ink: 文字） */
-  --present: oklch(0.62 0.14 152);
-  --present-soft: oklch(0.95 0.035 155);
-  --present-ink: oklch(0.38 0.09 155);
-  --partial: oklch(0.77 0.15 78);
-  --partial-soft: oklch(0.96 0.045 88);
-  --partial-ink: oklch(0.43 0.09 68);
-  --absent: oklch(0.6 0.18 25);
-  --absent-soft: oklch(0.955 0.022 20);
-  --absent-ink: oklch(0.44 0.15 25);
-  --opened: oklch(0.68 0.06 245);
-  --opened-soft: oklch(0.95 0.018 245);
-  --opened-ink: oklch(0.41 0.07 250);
-  --unanswered: oklch(0.82 0.01 215);
+  --present: light-dark(oklch(0.62 0.14 152), oklch(0.66 0.14 152));
+  --present-soft: light-dark(oklch(0.95 0.035 155), oklch(0.31 0.05 155));
+  --present-ink: light-dark(oklch(0.38 0.09 155), oklch(0.87 0.1 155));
+  --partial: light-dark(oklch(0.77 0.15 78), oklch(0.78 0.14 78));
+  --partial-soft: light-dark(oklch(0.96 0.045 88), oklch(0.33 0.05 80));
+  --partial-ink: light-dark(oklch(0.43 0.09 68), oklch(0.89 0.09 85));
+  --absent: light-dark(oklch(0.6 0.18 25), oklch(0.65 0.17 25));
+  --absent-soft: light-dark(oklch(0.955 0.022 20), oklch(0.32 0.07 22));
+  --absent-ink: light-dark(oklch(0.44 0.15 25), oklch(0.87 0.06 20));
+  --opened: light-dark(oklch(0.68 0.06 245), oklch(0.66 0.07 245));
+  --opened-soft: light-dark(oklch(0.95 0.018 245), oklch(0.33 0.04 250));
+  --opened-ink: light-dark(oklch(0.41 0.07 250), oklch(0.87 0.05 245));
+  --unanswered: light-dark(oklch(0.82 0.01 215), oklch(0.5 0.012 215));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: only dark;
+  }
+}
+
+:root[data-theme="light"] {
+  color-scheme: only light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: only dark;
 }
 
 @layer base {
@@ -171,5 +205,22 @@
 
   button:not(:disabled), select:not(:disabled), summary {
     cursor: pointer;
+  }
+}
+
+/*
+ * OSのハイコントラスト（強制カラー）は利用者が必要として選んだ配色のため、打ち消さない。
+ * 背景色だけで示している選択状態は消えてしまうので、システムの選択色で示す
+ */
+@media (forced-colors: active) {
+  [aria-pressed="true"],
+  label:has(input[type="radio"]:checked) {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  label:has(input[type="radio"]:checked) * {
+    color: inherit;
   }
 }

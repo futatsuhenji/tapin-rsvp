@@ -28,7 +28,7 @@ export default function AttendanceSummary({ attendance }: { attendance: ManageDa
                 {answers.map(({ label, value, color }) => (
                     <div key={label}>
                         <dt className="flex items-center gap-2 text-sm">
-                            <span aria-hidden="true" className={cn('h-3 w-3 rounded-xs', color)} />
+                            <span aria-hidden="true" className={cn('h-3 w-3 forced-color-adjust-none rounded-xs', color)} />
                             {label}
                         </dt>
                         <dd className="mt-1 text-4xl font-bold tabular-nums">
@@ -38,7 +38,7 @@ export default function AttendanceSummary({ attendance }: { attendance: ManageDa
                     </div>
                 ))}
             </dl>
-            <div aria-hidden="true" className="mt-5 flex h-4 gap-px overflow-hidden rounded-sm bg-secondary">
+            <div aria-hidden="true" className="mt-5 flex h-4 forced-color-adjust-none gap-px overflow-hidden rounded-sm bg-secondary">
                 {segments.filter(({ value }) => value > 0).map(({ label, value, color }) => (
                     <div key={label} className={color} style={{ width: `${(value / total) * 100}%` }} title={`${label} ${value}名`} />
                 ))}
@@ -48,7 +48,7 @@ export default function AttendanceSummary({ attendance }: { attendance: ManageDa
                 {attendance.unanswered > 0 && (
                     <span className="inline-flex items-center gap-1.5">
                         未回答のうち、招待メールを開封済み
-                        <span aria-hidden="true" className="h-3 w-3 rounded-xs bg-opened" />
+                        <span aria-hidden="true" className="h-3 w-3 forced-color-adjust-none rounded-xs bg-opened" />
                         {opened} 名
                     </span>
                 )}

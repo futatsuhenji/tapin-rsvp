@@ -31,8 +31,8 @@ export function Modal({ title, footer, onDismiss, className, children }: {
             ref={dialogReference}
             aria-label={title}
             className={cn(
-                'm-auto w-[calc(100%-2rem)] max-w-lg rounded-lg bg-card text-foreground shadow-xl',
-                'backdrop:bg-foreground/50',
+                'm-auto w-[calc(100%-2rem)] max-w-lg rounded-lg border bg-card text-foreground shadow-xl',
+                'backdrop:bg-black/60',
                 className,
             )}
             onCancel={(event) => {
