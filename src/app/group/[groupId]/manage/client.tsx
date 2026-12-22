@@ -8,12 +8,14 @@ import { useRouter } from 'next/navigation';
 
 import Breadcrumbs from '@/components/breadcrumbs';
 import { Page, PageHeader } from '@/components/page';
-import { Button, ButtonLink } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Checkbox, Field, Input, Textarea } from '@/components/ui/form';
 import { Message } from '@/components/ui/message';
 
 import type { SaveState } from '@/utils/uiState';
+import type { FormEvent } from 'react';
 
 export type GroupDetail = {
     id: string;
@@ -68,6 +70,7 @@ export default function GroupManagePage({
 
     const [groupSaveState, setGroupSaveState] = useState<SaveState>('idle');
     const [adminSaveState, setAdminSaveState] = useState<SaveState>('idle');
+    const [adminMessage, setAdminMessage] = useState('');
     const [eventSaveState, setEventSaveState] = useState<SaveState>('idle');
 
     const [newAdminEmail, setNewAdminEmail] = useState('');
@@ -86,7 +89,8 @@ export default function GroupManagePage({
     const [groupName, setGroupName] = useState(initialGroup.name);
     const [groupDescription, setGroupDescription] = useState(initialGroup.description ?? '');
 
-    const handleGroupSave = async () => {
+    const handleGroupSave = async (event: FormEvent) => {
+        event.preventDefault();
         setGroupSaveState('saving');
         try {
             const updated = await actions.updateGroup(groupId, groupName, groupDescription);
@@ -95,12 +99,11 @@ export default function GroupManagePage({
         } catch (e) {
             console.error(e);
             setGroupSaveState('error');
-        } finally {
-            setTimeout(() => setGroupSaveState('idle'), 1200);
         }
     };
 
-    const handleAdminAdd = async () => {
+    const handleAdminAdd = async (event: FormEvent) => {
+        event.preventDefault();
         if (!groupId || !newAdminEmail.trim()) return;
         setAdminSaveState('saving');
         try {
@@ -108,29 +111,31 @@ export default function GroupManagePage({
             setAdmins((previous) => [...previous, administrator]);
             setNewAdminEmail('');
             setAdminSaveState('saved');
+            setAdminMessage(`${administrator.name} さんを追加しました`);
         } catch (e) {
             console.error(e);
             setAdminSaveState('error');
-        } finally {
-            setTimeout(() => setAdminSaveState('idle'), 1200);
+            setAdminMessage('追加できませんでした。Tap\'n出欠に登録済みのメールアドレスか確認してください。');
         }
     };
 
-    const handleAdminRemove = async (userId: string) => {
+    const handleAdminRemove = async ({ id: userId, name }: Administrator) => {
+        if (!globalThis.confirm(`${name} さんをグループ管理者から外しますか？`)) return;
         setAdminSaveState('saving');
         try {
             await actions.removeAdministrator(groupId, userId);
             setAdmins((previous) => previous.filter((admin) => admin.id !== userId));
             setAdminSaveState('saved');
+            setAdminMessage(`${name} さんを管理者から外しました`);
         } catch (e) {
             console.error(e);
             setAdminSaveState('error');
-        } finally {
-            setTimeout(() => setAdminSaveState('idle'), 1200);
+            setAdminMessage('管理者から外せませんでした');
         }
     };
 
-    const handleEventCreate = async () => {
+    const handleEventCreate = async (event: FormEvent) => {
+        event.preventDefault();
         setEventSaveState('saving');
         try {
             const createdId = await actions.createEvent(groupId, eventForm);
@@ -139,8 +144,6 @@ export default function GroupManagePage({
         } catch (e) {
             console.error(e);
             setEventSaveState('error');
-        } finally {
-            setTimeout(() => setEventSaveState('idle'), 1200);
         }
     };
 
@@ -148,162 +151,172 @@ export default function GroupManagePage({
         setEventForm((previous) => ({ ...previous, [key]: value }));
     };
 
-    const ownerLabel = `所有者: ${group.ownerName ?? group.ownerEmail ?? group.ownerId}`;
-
     return (
-        <Page width="6xl" className="space-y-8">
+        <Page width="4xl" className="space-y-6">
             <Breadcrumbs
                 items={[
                     { label: 'マイページ', href: '/mypage' },
                     { label: group.name, href: `/event/${groupId}` },
-                    { label: 'グループ管理' },
+                    { label: 'グループの管理' },
                 ]}
             />
-            <PageHeader
-                label="グループ管理"
-                title={group.name}
-                actions={<ButtonLink href={`/event/${groupId}`} size="sm">イベント一覧を表示</ButtonLink>}
-            />
+            <PageHeader title="グループの管理" description={group.name} />
 
-            <section className="grid gap-4 md:grid-cols-2">
-                <Card>
-                    <CardHeader title="グループ情報" className="mb-4">
-                        <span className="text-sm text-gray-500">{ownerLabel}</span>
-                    </CardHeader>
-                    <div className="space-y-4">
-                        <Field label="グループ名">
-                            <Input type="text" value={groupName} onChange={(e) => setGroupName(e.target.value)} />
-                        </Field>
-                        <Field label="概要">
-                            <Textarea
-                                value={groupDescription}
-                                onChange={(e) => setGroupDescription(e.target.value)}
-                                rows={3}
-                            />
-                        </Field>
-                        <Button onClick={handleGroupSave} disabled={groupSaveState === 'saving'}>
-                            {groupSaveState === 'saving' ? '保存中…' : '保存する'}
-                        </Button>
-                        {groupSaveState === 'saved' && <Message tone="success">保存しました</Message>}
-                        {groupSaveState === 'error' && <Message tone="error">保存に失敗しました</Message>}
-                    </div>
-                </Card>
-
-                <Card>
-                    <CardHeader title="グループ管理者" className="mb-4">
-                        <span className="text-sm text-gray-500">{admins.length} 名</span>
-                    </CardHeader>
-                    <div className="space-y-3">
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                            <Field label="メールアドレスを追加" className="flex-1">
-                                <Input
-                                    type="email"
-                                    value={newAdminEmail}
-                                    onChange={(e) => setNewAdminEmail(e.target.value)}
-                                    placeholder="user@example.com"
-                                />
-                            </Field>
-                            <Button onClick={handleAdminAdd} disabled={adminSaveState === 'saving'}>追加</Button>
-                        </div>
-                        {adminSaveState === 'error' && <Message tone="error">追加に失敗しました</Message>}
-                        {adminSaveState === 'saved' && <Message tone="success">追加しました</Message>}
-
-                        <div className="divide-y divide-gray-200 rounded-md border border-gray-200">
-                            {admins.map((admin) => (
-                                <div key={admin.id} className="flex items-center justify-between px-4 py-3">
-                                    <div>
-                                        <p className="text-sm font-semibold text-gray-900">{admin.name}</p>
-                                        <p className="text-xs text-gray-600">{admin.email}</p>
-                                        <p className="text-xs text-gray-500">{admin.role === 'owner' ? 'オーナー' : '管理者'}</p>
-                                    </div>
-                                    {admin.role !== 'owner' && (
-                                        <Button
-                                            variant="danger"
-                                            size="xs"
-                                            onClick={() => handleAdminRemove(admin.id)}
-                                            disabled={adminSaveState === 'saving'}
-                                        >
-                                            削除
-                                        </Button>
-                                    )}
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </Card>
-            </section>
-
-            <Card as="section">
-                <CardHeader title="イベント作成" className="mb-4">
-                    <span className="text-sm text-gray-500">{ownerLabel}</span>
-                </CardHeader>
-                <div className="grid gap-4 md:grid-cols-2">
+            <Card as="section" id="new-event" className="scroll-mt-4">
+                <CardHeader
+                    title="イベントを作成"
+                    description="名前だけで作成できます。日時や場所は、招待メールを送る前に設定してください。"
+                />
+                <form onSubmit={handleEventCreate} className="mt-5 space-y-5">
                     <Field label="イベント名" required>
                         <Input
                             type="text"
+                            required
                             value={eventForm.name}
-                            onChange={(e) => handleEventFormChange('name', e.target.value)}
-                        />
-                    </Field>
-                    <Field label="場所">
-                        <Input
-                            type="text"
-                            value={eventForm.place}
-                            onChange={(e) => handleEventFormChange('place', e.target.value)}
+                            onChange={(event) => handleEventFormChange('name', event.target.value)}
+                            placeholder="例: 新入生歓迎会"
                         />
                     </Field>
                     <Field label="説明">
                         <Textarea
                             value={eventForm.description}
-                            onChange={(e) => handleEventFormChange('description', e.target.value)}
+                            onChange={(event) => handleEventFormChange('description', event.target.value)}
                             rows={3}
                         />
                     </Field>
-                    <Field label="地図URL">
+                    <div className="grid gap-5 sm:grid-cols-2">
+                        <Field label="場所">
+                            <Input
+                                type="text"
+                                value={eventForm.place}
+                                onChange={(event) => handleEventFormChange('place', event.target.value)}
+                            />
+                        </Field>
+                        <Field label="地図のURL">
+                            <Input
+                                type="url"
+                                value={eventForm.mapUrl}
+                                onChange={(event) => handleEventFormChange('mapUrl', event.target.value)}
+                                placeholder="https://"
+                            />
+                        </Field>
+                        <Field label="開始日時">
+                            <Input
+                                type="datetime-local"
+                                value={eventForm.startsAt}
+                                onChange={(event) => handleEventFormChange('startsAt', event.target.value)}
+                            />
+                        </Field>
+                        <Field label="終了日時">
+                            <Input
+                                type="datetime-local"
+                                value={eventForm.endsAt}
+                                onChange={(event) => handleEventFormChange('endsAt', event.target.value)}
+                            />
+                        </Field>
+                        <Field label="回答期限">
+                            <Input
+                                type="datetime-local"
+                                value={eventForm.registrationEndsAt}
+                                onChange={(event) => handleEventFormChange('registrationEndsAt', event.target.value)}
+                            />
+                        </Field>
+                    </div>
+                    <Checkbox
+                        checked={eventForm.allowVisitorListSharing}
+                        onChange={(event) => handleEventFormChange('allowVisitorListSharing', event.target.checked)}
+                    >
+                        出席者同士で、出席者の一覧（氏名）を閲覧できるようにする
+                    </Checkbox>
+                    <div className="flex flex-wrap items-center gap-4">
+                        <Button type="submit" disabled={eventSaveState === 'saving' || eventSaveState === 'saved'}>
+                            {eventSaveState === 'saving' ? '作成中…' : 'イベントを作成'}
+                        </Button>
+                        <div role="status">
+                            {eventSaveState === 'saved' && <Message tone="success">作成しました。管理画面を開きます…</Message>}
+                            {eventSaveState === 'error' && <Message tone="error">イベントを作成できませんでした</Message>}
+                        </div>
+                    </div>
+                </form>
+            </Card>
+
+            <Card as="section">
+                <CardHeader
+                    title={`グループ管理者（${admins.length} 名）`}
+                    description="グループ管理者は、グループの設定とイベントの作成ができます。"
+                />
+                <ul className="mt-3 divide-y">
+                    {admins.map((admin) => (
+                        <li key={admin.id} className="flex items-center justify-between gap-4 py-3">
+                            <div className="min-w-0">
+                                <p className="font-bold wrap-anywhere">
+                                    {admin.name}
+                                    {admin.role === 'owner' && <Badge className="ml-2">オーナー</Badge>}
+                                </p>
+                                <p className="text-sm text-muted-foreground wrap-anywhere">{admin.email}</p>
+                            </div>
+                            {admin.role !== 'owner' && (
+                                <Button
+                                    variant="danger"
+                                    size="xs"
+                                    aria-label={`${admin.name} さんを管理者から外す`}
+                                    onClick={() => void handleAdminRemove(admin)}
+                                    disabled={adminSaveState === 'saving'}
+                                >
+                                    管理者から外す
+                                </Button>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+                <form onSubmit={handleAdminAdd} className="mt-3 flex flex-col gap-3 border-t pt-5 sm:flex-row sm:items-end">
+                    <Field label="追加する人のメールアドレス" className="flex-1">
                         <Input
-                            type="url"
-                            value={eventForm.mapUrl}
-                            onChange={(e) => handleEventFormChange('mapUrl', e.target.value)}
-                            placeholder="https://"
+                            type="email"
+                            required
+                            value={newAdminEmail}
+                            onChange={(event) => setNewAdminEmail(event.target.value)}
+                            placeholder="user@example.com"
                         />
                     </Field>
-                    <Field label="開始日時">
-                        <Input
-                            type="datetime-local"
-                            value={eventForm.startsAt}
-                            onChange={(e) => handleEventFormChange('startsAt', e.target.value)}
-                        />
-                    </Field>
-                    <Field label="終了日時">
-                        <Input
-                            type="datetime-local"
-                            value={eventForm.endsAt}
-                            onChange={(e) => handleEventFormChange('endsAt', e.target.value)}
-                        />
-                    </Field>
-                    <Field label="回答期限">
-                        <Input
-                            type="datetime-local"
-                            value={eventForm.registrationEndsAt}
-                            onChange={(e) => handleEventFormChange('registrationEndsAt', e.target.value)}
-                        />
-                    </Field>
-                    <Field as="div" label="参加者リスト共有">
-                        <Checkbox
-                            checked={eventForm.allowVisitorListSharing}
-                            onChange={(e) => handleEventFormChange('allowVisitorListSharing', e.target.checked)}
-                        >
-                            参加者同士でリストを閲覧可能にする
-                        </Checkbox>
-                    </Field>
-                </div>
-                <div className="mt-4 flex items-center gap-3">
-                    <Button onClick={handleEventCreate} disabled={eventSaveState === 'saving'}>
-                        {eventSaveState === 'saving' ? '作成中…' : 'イベントを作成'}
+                    <Button type="submit" variant="secondary" disabled={adminSaveState === 'saving'}>
+                        {adminSaveState === 'saving' ? '処理中…' : '管理者に追加'}
                     </Button>
-                    {eventSaveState === 'saved' && <Message tone="success">作成しました</Message>}
-                    {eventSaveState === 'error' && <Message tone="error">作成に失敗しました</Message>}
+                </form>
+                <div role="status">
+                    {adminSaveState === 'saved' && <Message tone="success" className="mt-3">{adminMessage}</Message>}
+                    {adminSaveState === 'error' && <Message tone="error" className="mt-3">{adminMessage}</Message>}
                 </div>
+            </Card>
+
+            <Card as="section">
+                <CardHeader title="グループの情報" />
+                <form onSubmit={handleGroupSave} className="mt-5 space-y-5">
+                    <Field label="グループ名" required>
+                        <Input
+                            type="text"
+                            required
+                            value={groupName}
+                            onChange={(event) => setGroupName(event.target.value)}
+                        />
+                    </Field>
+                    <Field label="概要">
+                        <Textarea
+                            value={groupDescription}
+                            onChange={(event) => setGroupDescription(event.target.value)}
+                            rows={3}
+                        />
+                    </Field>
+                    <div className="flex flex-wrap items-center gap-4">
+                        <Button type="submit" variant="secondary" disabled={groupSaveState === 'saving'}>
+                            {groupSaveState === 'saving' ? '保存中…' : '変更を保存'}
+                        </Button>
+                        <div role="status">
+                            {groupSaveState === 'saved' && <Message tone="success">保存しました</Message>}
+                            {groupSaveState === 'error' && <Message tone="error">保存できませんでした</Message>}
+                        </div>
+                    </div>
+                </form>
             </Card>
         </Page>
     );

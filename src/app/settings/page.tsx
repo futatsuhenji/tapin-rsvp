@@ -34,9 +34,7 @@ export default async function SettingsPage() {
         <Page width="3xl" className="space-y-6">
             <Breadcrumbs items={[{ label: 'マイページ', href: '/mypage' }, { label: '設定' }]} />
             <PageHeader
-                label="設定"
-                title="アカウント情報"
-                description="ログイン中のアカウント名を変更できます。"
+                title="設定"
                 actions={<LogoutButton />}
             />
             <ProfileEditor email={user.email} name={user.name} onProfileUpdate={updateProfile} />

@@ -30,12 +30,11 @@ export default async function GroupCreatePage() {
     return (
         <Page width="3xl" className="space-y-6">
             <Breadcrumbs items={[{ label: 'マイページ', href: '/mypage' }, { label: 'グループを作成' }]} />
-            <PageHeader label="グループ作成" title="新しいグループを作成" />
-
-            <Card className="space-y-4">
-                <p className="text-sm text-gray-700">
-                    グループを作成すると、イベントの管理や招待、参加者の管理が行えます。
-                </p>
+            <PageHeader
+                title="グループを作成"
+                description="サークルや部署など、イベントを開く単位で作成します。作成後に、イベントの登録や参加者の招待ができます。"
+            />
+            <Card>
                 <GroupCreateForm ownerId={ownerId} onGroupCreate={createGroup} />
             </Card>
         </Page>

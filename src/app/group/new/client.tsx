@@ -35,8 +35,6 @@ export default function GroupCreateForm({ ownerId, onGroupCreate }: Properties) 
         } catch (e) {
             console.error(e);
             setSaveState('error');
-        } finally {
-            setTimeout(() => setSaveState('idle'), 1200);
         }
     };
 
@@ -45,8 +43,8 @@ export default function GroupCreateForm({ ownerId, onGroupCreate }: Properties) 
     }
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-4">
-            <Field label="グループ名">
+        <form onSubmit={handleSubmit} className="space-y-5">
+            <Field label="グループ名" required>
                 <Input
                     type="text"
                     value={name}
@@ -55,7 +53,7 @@ export default function GroupCreateForm({ ownerId, onGroupCreate }: Properties) 
                     placeholder="例: サークルA"
                 />
             </Field>
-            <Field label="概要 (任意)">
+            <Field label="概要（任意）">
                 <Textarea
                     value={description}
                     onChange={(event) => setDescription(event.target.value)}
@@ -64,9 +62,9 @@ export default function GroupCreateForm({ ownerId, onGroupCreate }: Properties) 
                 />
             </Field>
             <Button type="submit" disabled={saveState === 'saving'}>
-                {saveState === 'saving' ? '作成中…' : '作成する'}
+                {saveState === 'saving' ? '作成中…' : 'グループを作成'}
             </Button>
-            {saveState === 'error' && <Message tone="error">グループの作成に失敗しました</Message>}
+            {saveState === 'error' && <Message tone="error">グループを作成できませんでした。時間をおいてもう一度お試しください。</Message>}
         </form>
     );
 }

@@ -111,96 +111,83 @@ function LoginContent() {
         }
     };
 
+    const sendLabel = status === 'success' ? 'メールを再送' : 'ログインメールを送る';
+
     return (
-        <Page width="3xl" className="space-y-8">
+        <Page width="md" className="space-y-6 sm:pt-14">
             <PageHeader
-                label="ログイン"
-                title="パスワードなしでログイン"
-                description={(
-                    <p>
-                        入力したメールアドレス宛に、5分間有効なログインリンクと確認コードを送ります。
-                        登録済みのパスキーでもログインできます。
-                    </p>
-                )}
+                title="ログイン"
+                description="メールアドレスに届くリンクか確認コードでログインします。パスワードは要りません。"
             />
 
-            <div className="grid gap-6 md:grid-cols-[1.1fr_0.9fr]">
-                <Card className="space-y-4">
-                    <form className="space-y-4" onSubmit={onSubmit}>
-                        <Field label="メールアドレス">
+            <Card>
+                <form className="space-y-4" onSubmit={onSubmit}>
+                    <Field label="メールアドレス">
+                        <Input
+                            type="email"
+                            autoComplete="email webauthn"
+                            required
+                            value={email}
+                            onChange={(event) => setEmail(event.target.value)}
+                            placeholder="you@example.com"
+                        />
+                    </Field>
+                    <Button
+                        type="submit"
+                        variant={status === 'success' ? 'secondary' : 'primary'}
+                        disabled={status === 'loading'}
+                        className="w-full"
+                    >
+                        {status === 'loading' ? '送信中…' : sendLabel}
+                    </Button>
+                </form>
+                {message && (
+                    <Alert tone={status === 'success' ? 'success' : 'error'} role="status" className="mt-4">{message}</Alert>
+                )}
+                {status === 'success' && (
+                    <form className="mt-5" onSubmit={onSubmitCode}>
+                        <Field label="確認コード（6桁）">
                             <Input
-                                type="email"
-                                autoComplete="email webauthn"
-                                required
-                                value={email}
-                                onChange={(event) => setEmail(event.target.value)}
-                                placeholder="you@example.com"
+                                type="text"
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
+                                maxLength={6}
+                                value={code}
+                                onChange={(event) => setCode(event.target.value.replaceAll(/\D/g, ''))}
+                                className="text-center text-2xl tracking-[0.4em] tabular-nums sm:text-2xl"
+                                autoFocus
                             />
                         </Field>
-                        <Button type="submit" disabled={status === 'loading'} className="w-full">
-                            {status === 'loading' ? '送信中...' : 'ログインメールを送信'}
+                        <Button type="submit" disabled={codeStatus === 'verifying'} className="mt-4 w-full">
+                            {codeStatus === 'verifying' ? '確認中…' : 'ログイン'}
                         </Button>
+                        {codeMessage && <Message tone="error" className="mt-2">{codeMessage}</Message>}
+                        <Message tone="muted" className="mt-4">
+                            リンクと確認コードは5分間有効です。届かない場合は、迷惑メールフォルダも確認してください。
+                        </Message>
                     </form>
-                    {message && <Alert tone={status === 'success' ? 'success' : 'error'}>{message}</Alert>}
-                    {status === 'success' && (
-                        <form className="space-y-2" onSubmit={onSubmitCode}>
-                            <div className="flex items-end gap-2">
-                                <Field label="確認コード" className="flex-1">
-                                    <Input
-                                        type="text"
-                                        inputMode="numeric"
-                                        autoComplete="one-time-code"
-                                        maxLength={6}
-                                        value={code}
-                                        onChange={(event) => setCode(event.target.value.replaceAll(/\D/g, ''))}
-                                        className="text-center text-lg tracking-[0.4em]"
-                                        placeholder="000000"
-                                    />
-                                </Field>
-                                <Button type="submit" disabled={codeStatus === 'verifying'} className="shrink-0 py-3">
-                                    {codeStatus === 'verifying' ? '確認中...' : 'ログイン'}
-                                </Button>
-                            </div>
-                            {codeMessage && <Message tone="error">{codeMessage}</Message>}
-                        </form>
-                    )}
-                    <p className="text-xs text-gray-500">
-                        メールが届かない場合は迷惑メールフォルダをご確認ください。5分経過後に再送できます。
-                    </p>
+                )}
 
-                    <div className="flex items-center gap-3 text-xs text-gray-400">
-                        <span className="h-px flex-1 bg-gray-200" />
-                        または
-                        <span className="h-px flex-1 bg-gray-200" />
-                    </div>
+                <div className="mt-6 border-t pt-6">
                     <Button
                         variant="secondary"
                         onClick={() => void onPasskeyLogin()}
                         disabled={passkeyStatus === 'loading'}
                         className="w-full"
                     >
-                        {passkeyStatus === 'loading' ? '認証中...' : 'パスキーでログイン'}
+                        {passkeyStatus === 'loading' ? '認証中…' : 'パスキーでログイン'}
                     </Button>
-                    {passkeyMessage && <Message tone="error">{passkeyMessage}</Message>}
-                </Card>
-
-                <Card className="space-y-3">
-                    <h2 className="text-base font-semibold text-gray-900">使い方のヒント</h2>
-                    <ul className="space-y-2 text-sm text-gray-700 list-disc list-inside">
-                        <li>届いたリンクをクリックするか、確認コードを入力するとログインします。</li>
-                        <li>リンクと確認コードは5分間有効です。期限切れの場合は再送してください。</li>
-                        <li>パスキーはログイン後に設定ページから登録できます。</li>
-                        <li>ログイン後は元のページ（指定がなければマイページ）へ移動します。</li>
-                    </ul>
-                </Card>
-            </div>
+                    {passkeyMessage && <Message tone="error" className="mt-2">{passkeyMessage}</Message>}
+                    <Message tone="muted" className="mt-3">パスキーは、ログイン後に「設定」から登録できます。</Message>
+                </div>
+            </Card>
         </Page>
     );
 }
 
 export default function LoginPage() {
     return (
-        <Suspense fallback={<div className="min-h-screen bg-gray-50" />}>
+        <Suspense>
             <LoginContent />
         </Suspense>
     );
