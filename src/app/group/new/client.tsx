@@ -31,7 +31,7 @@ export default function GroupCreateForm({ ownerId, onGroupCreate }: Properties) 
         setSaveState('saving');
         try {
             const created = await onGroupCreate(name, description);
-            router.push(`/group/${created}/manage`);
+            router.push(`/group/${created}/manage/events/new`);
         } catch (e) {
             console.error(e);
             setSaveState('error');

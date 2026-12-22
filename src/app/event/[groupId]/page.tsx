@@ -111,7 +111,7 @@ export default async function EventListPage({ params }: { params: Promise<{ grou
                 actions={canManageGroup && (
                     <>
                         <ButtonLink href={`/group/${groupId}/manage`}>グループの管理</ButtonLink>
-                        <ButtonLink href={`/group/${groupId}/manage#new-event`} variant="primary">イベントを作成</ButtonLink>
+                        <ButtonLink href={`/group/${groupId}/manage/events/new`} variant="primary">イベントを作成</ButtonLink>
                     </>
                 )}
             />
