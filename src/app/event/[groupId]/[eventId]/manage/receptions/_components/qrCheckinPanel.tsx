@@ -11,7 +11,7 @@ import { Card, CardHeader } from '@/components/ui/card';
 import { Alert, Message } from '@/components/ui/message';
 import { RECEPTION_ATTENDANCE_LABELS } from '@/utils/attendanceLabels';
 
-import { checkinByCode } from '../actions';
+import { checkinInList } from '../actions';
 import type { Attendee } from '../actions';
 
 
@@ -27,8 +27,6 @@ type ScanResult = {
 type Properties = {
     groupId: string;
     eventId: string;
-    /** 受付した参加者の情報で一覧を更新する */
-    onCheckedIn: (attendee: CheckinAttendee) => void;
     /** 会費の全額徴収を行う（確認ダイアログを表示する） */
     onRequestFullPayment: (attendee: CheckinAttendee) => void;
 };
@@ -95,7 +93,7 @@ function ScanResultContent({ result, onRequestFullPayment }: {
 /**
  * カメラで受付用QRコードを読み取り、続けて受付を行うパネル。
  */
-export default function QrCheckinPanel({ groupId, eventId, onCheckedIn, onRequestFullPayment }: Properties) {
+export default function QrCheckinPanel({ groupId, eventId, onRequestFullPayment }: Properties) {
     const [open, setOpen] = useState(false);
     const [results, setResults] = useState<ScanResult[]>([]);
     const lastScanReference = useRef<{ text: string; at: number } | null>(null);
@@ -123,12 +121,11 @@ export default function QrCheckinPanel({ groupId, eventId, onCheckedIn, onReques
 
         busyReference.current = true;
         try {
-            const result = await checkinByCode(groupId, eventId, code);
+            const result = await checkinInList(groupId, eventId, code);
             if (!result.ok) {
                 pushResult({ kind: 'error', message: result.message });
                 return;
             }
-            onCheckedIn(result.data.attendee);
             pushResult({
                 kind: result.data.alreadyCheckedIn ? 'already' : 'checked-in',
                 attendee: result.data.attendee,
@@ -139,7 +136,7 @@ export default function QrCheckinPanel({ groupId, eventId, onCheckedIn, onReques
         } finally {
             busyReference.current = false;
         }
-    }, [groupId, eventId, onCheckedIn, pushResult]);
+    }, [groupId, eventId, pushResult]);
 
     return (
         <Card as="section" aria-label="QRコードで受付">

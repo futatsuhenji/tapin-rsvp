@@ -4,6 +4,7 @@
 'use server';
 
 import { and, eq, isNotNull } from 'drizzle-orm';
+import { refresh } from 'next/cache';
 import { z } from 'zod';
 
 import { attendances, events } from '@/db/schema';
@@ -129,5 +130,6 @@ export async function updateEvent(groupId: string, eventId: string, update: Even
             endsAt: endsAt ? new Date(endsAt) : undefined,
         })
         .where(eq(events.id, eventId));
+    refresh();
     return success();
 }

@@ -6,6 +6,7 @@ import LogoutButton from '@/components/logoutButton';
 import { Page, PageHeader } from '@/components/page';
 
 import ProfileEditor from './_components/editor';
+import { listPasskeys } from './actions';
 import ThemeSettings from './_components/themeSettings';
 import PasskeySettings from '@/components/passkeySettings';
 import { users } from '@/db/schema';
@@ -33,6 +34,7 @@ export default async function SettingsPage() {
         .from(users)
         .where(eq(users.id, jwt.user.id));
     if (!user) notFound();
+    const passkeys = await listPasskeys();
     const cookieStore = await cookies();
     const theme = parseTheme(cookieStore.get(THEME_COOKIE)?.value);
     return (
@@ -43,7 +45,7 @@ export default async function SettingsPage() {
                 actions={<LogoutButton />}
             />
             <ProfileEditor email={user.email} name={user.name} onProfileUpdate={updateProfile} />
-            <PasskeySettings />
+            <PasskeySettings passkeys={passkeys} />
             <ThemeSettings initialTheme={theme} />
         </Page>
     );

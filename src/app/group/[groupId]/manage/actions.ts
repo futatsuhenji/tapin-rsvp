@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { requireGroupManager } from './authorization';
 import { attendances, eventAdministrators, eventGroupAdministrators, eventGroups, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
+import { parseDateTimeInputValue } from '@/utils/dateTime';
 
 
 export type Administrator = {
@@ -96,8 +97,8 @@ export async function createEvent(groupId: string, form: EventForm): Promise<str
 
     const parseDate = (value: string): Date | null => {
         if (!value) return null;
-        const date = new Date(value);
-        if (Number.isNaN(date.getTime())) throw new Error('日時が正しくありません');
+        const date = parseDateTimeInputValue(value);
+        if (!date) throw new Error('日時が正しくありません');
         return date;
     };
 

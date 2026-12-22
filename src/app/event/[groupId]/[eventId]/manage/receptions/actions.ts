@@ -4,6 +4,7 @@
 'use server';
 
 import { and, asc, eq } from 'drizzle-orm';
+import { refresh } from 'next/cache';
 import { z } from 'zod';
 
 import { AttendanceType } from '@/db/enums';
@@ -359,4 +360,38 @@ export async function checkinByCode(groupId: string, eventId: string, code: stri
             feePaid: fee?.receipted ?? 0,
         },
     });
+}
+
+
+/**
+ * 受付の一覧から、参加者の受付状況・会費の徴収状況を更新する。表示中の一覧も最新の状態にする。
+ *
+ * @param groupId - グループID
+ * @param eventId - イベントID
+ * @param update - 更新内容
+ * @returns 更新後の参加者情報
+ */
+export async function updateReceptionInList(
+    groupId: string,
+    eventId: string,
+    update: ReceptionUpdate,
+): Promise<ActionResult<Attendee>> {
+    const result = await updateReception(groupId, eventId, update);
+    if (result.ok) refresh();
+    return result;
+}
+
+
+/**
+ * 受付の一覧を開いたまま、受付用QRコードで受付する。表示中の一覧も最新の状態にする。
+ *
+ * @param groupId - グループID
+ * @param eventId - イベントID
+ * @param code - 読み取った受付コード
+ * @returns 受付結果
+ */
+export async function checkinInList(groupId: string, eventId: string, code: string): Promise<ActionResult<CheckinResult>> {
+    const result = await checkinByCode(groupId, eventId, code);
+    if (result.ok) refresh();
+    return result;
 }

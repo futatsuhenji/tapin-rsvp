@@ -3,6 +3,8 @@
 
 import 'server-only';
 
+import { cache } from 'react';
+
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 
@@ -99,13 +101,18 @@ export async function requireEventAccess(groupId: string, eventId: string): Prom
 /**
  * イベントの管理権限を確認する。権限がない場合はマイページへリダイレクトする。
  *
+ * ページの描画中に複数のデータを取得しても確認は1度で済むよう、結果を描画ごとにキャッシュする。
+ *
  * @param groupId - グループID
  * @param eventId - イベントID
  * @returns ログイン中のユーザー
  */
-export async function requireEventManager(groupId: string, eventId: string): Promise<{ id: string; email: string }> {
+export const requireEventManager = cache(async (
+    groupId: string,
+    eventId: string,
+): Promise<{ id: string; email: string }> => {
     const user = await requireUser();
     await requireEventInGroup(groupId, eventId);
     if (!(await hasEventManagementPermission(user.id, eventId))) redirect('/mypage');
     return user;
-}
+});

@@ -3,9 +3,9 @@
 
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 
-import { applyStandardFee, getFeeData } from '../actions';
+import { applyStandardFee } from '../actions';
 import type { FeeData } from '../actions';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, Fact, Facts } from '@/components/ui/card';
@@ -15,41 +15,21 @@ import { Message } from '@/components/ui/message';
 import type { SaveState } from '@/utils/uiState';
 import type { FormEvent } from 'react';
 
-function formatYen(amount: number | undefined): string {
-    return amount === undefined ? '-' : `${amount.toLocaleString()} 円`;
+function formatYen(amount: number): string {
+    return `${amount.toLocaleString()} 円`;
 }
 
 /** 会費の設定と、徴収状況の合計 */
-export default function FeeSection({ groupId, eventId, revision }: {
+export default function FeeSection({ groupId, eventId, data }: {
     groupId: string;
     eventId: string;
-    /** 値が変わると会費情報を取得し直す */
-    revision: unknown;
+    data: FeeData;
 }) {
-    const [data, setData] = useState<FeeData | null>(null);
-    const [input, setInput] = useState('');
-    const [loadFailed, setLoadFailed] = useState(false);
+    // 入力中の標準会費（未入力の場合は設定済みの値を表示する）
+    const [draft, setDraft] = useState<string | null>(null);
+    const input = draft ?? data.standardAmount?.toString() ?? '';
     const [state, setState] = useState<SaveState>('idle');
     const [error, setError] = useState('');
-
-    const show = (next: FeeData) => {
-        setData(next);
-        setInput(next.standardAmount?.toString() ?? '');
-    };
-
-    const load = useCallback(async () => {
-        setLoadFailed(false);
-        try {
-            show(await getFeeData(groupId, eventId));
-        } catch (e) {
-            console.error(e);
-            setLoadFailed(true);
-        }
-    }, [groupId, eventId]);
-
-    useEffect(() => {
-        void load();
-    }, [load, revision]);
 
     const handleSubmit = async (event: FormEvent) => {
         event.preventDefault();
@@ -68,7 +48,6 @@ export default function FeeSection({ groupId, eventId, revision }: {
                 setError(result.message);
                 return;
             }
-            show(result.data);
             setState('saved');
         } catch (e) {
             console.error(e);
@@ -89,7 +68,7 @@ export default function FeeSection({ groupId, eventId, revision }: {
                                 min={0}
                                 value={input}
                                 onChange={(event) => {
-                                    setInput(event.target.value);
+                                    setDraft(event.target.value);
                                     setState('idle');
                                 }}
                                 placeholder="例: 2000"
@@ -104,20 +83,11 @@ export default function FeeSection({ groupId, eventId, revision }: {
                         {state === 'saved' && <Message tone="success" className="mt-2">会費設定を更新しました</Message>}
                     </div>
                 </form>
-                {loadFailed ? (
-                    <div>
-                        <Message tone="error">会費情報の取得に失敗しました</Message>
-                        <Button variant="secondary" size="sm" className="mt-2" onClick={() => void load()}>
-                            もう一度読み込む
-                        </Button>
-                    </div>
-                ) : (
-                    <Facts className="grid-cols-3 gap-x-4">
-                        <Fact label="徴収予定" value={formatYen(data?.summary.totalDue)} />
-                        <Fact label="徴収済み" value={formatYen(data?.summary.totalPaid)} />
-                        <Fact label="未収" value={formatYen(data?.summary.remaining)} />
-                    </Facts>
-                )}
+                <Facts className="grid-cols-3 gap-x-4">
+                    <Fact label="徴収予定" value={formatYen(data.summary.totalDue)} />
+                    <Fact label="徴収済み" value={formatYen(data.summary.totalPaid)} />
+                    <Fact label="未収" value={formatYen(data.summary.remaining)} />
+                </Facts>
             </div>
         </Card>
     );

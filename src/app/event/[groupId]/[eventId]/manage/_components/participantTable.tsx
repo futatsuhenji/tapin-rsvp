@@ -17,11 +17,10 @@ import { formatDateTime } from '@/utils/dateTime';
 type Attendee = ManageData['attendees'][number];
 
 /** 参加者と回答の一覧 */
-export default function ParticipantTable({ groupId, eventId, attendees, onRemoved }: {
+export default function ParticipantTable({ groupId, eventId, attendees }: {
     groupId: string;
     eventId: string;
     attendees: ReadonlyArray<Attendee>;
-    onRemoved: () => Promise<void>;
 }) {
     const [removingId, setRemovingId] = useState<string | null>(null);
     const [error, setError] = useState('');
@@ -32,11 +31,7 @@ export default function ParticipantTable({ groupId, eventId, attendees, onRemove
         setError('');
         try {
             const result = await removeMember(groupId, eventId, attendee.id);
-            if (!result.ok) {
-                setError(result.message);
-                return;
-            }
-            await onRemoved();
+            if (!result.ok) setError(result.message);
         } catch (e) {
             console.error(e);
             setError('参加者の削除に失敗しました');

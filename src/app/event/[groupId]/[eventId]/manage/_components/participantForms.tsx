@@ -20,12 +20,10 @@ type Properties = {
     eventId: string;
     /** 招待メールを送信済みか（送信済みの場合は、追加した参加者にも自動で送信する） */
     mailSent: boolean;
-    /** 参加者を追加したときに呼び出される */
-    onAdded: () => Promise<void>;
 };
 
 /** 参加者を1名ずつ追加するフォーム */
-export function AddParticipantForm({ groupId, eventId, mailSent, onAdded }: Properties) {
+export function AddParticipantForm({ groupId, eventId, mailSent }: Properties) {
     const [email, setEmail] = useState('');
     const [name, setName] = useState('');
     const [state, setState] = useState<SaveState>('idle');
@@ -48,7 +46,6 @@ export function AddParticipantForm({ groupId, eventId, mailSent, onAdded }: Prop
             setMessage(`${name.trim() || email.trim()} さんを追加しました`);
             setEmail('');
             setName('');
-            await onAdded();
         } catch (e) {
             console.error(e);
             setState('error');
@@ -86,7 +83,7 @@ export function AddParticipantForm({ groupId, eventId, mailSent, onAdded }: Prop
 }
 
 /** CSVファイルから参加者をまとめて追加するフォーム */
-export function ImportParticipantsForm({ groupId, eventId, mailSent, onAdded }: Properties) {
+export function ImportParticipantsForm({ groupId, eventId, mailSent }: Properties) {
     const [file, setFile] = useState<File | null>(null);
     const [hasHeader, setHasHeader] = useState(true);
     const [nameColumn, setNameColumn] = useState('1');
@@ -119,7 +116,6 @@ export function ImportParticipantsForm({ groupId, eventId, mailSent, onAdded }: 
             setSummary(result.data);
             setFile(null);
             setInputKey((previous) => previous + 1);
-            await onAdded();
         } catch (e) {
             console.error(e);
             setState('error');

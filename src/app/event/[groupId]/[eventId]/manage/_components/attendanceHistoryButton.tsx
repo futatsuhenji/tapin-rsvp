@@ -13,8 +13,6 @@ import { Modal } from '@/components/ui/modal';
 import { ATTENDANCE_LABELS } from '@/utils/attendanceLabels';
 import { formatDateTime } from '@/utils/dateTime';
 
-import type { FetchState } from '@/utils/uiState';
-
 
 type Properties = {
     groupId: string;
@@ -30,43 +28,49 @@ const SOURCE_LABELS: Record<string, string> = {
 };
 
 /**
- * 参加者の出欠回答の変更履歴を表示するボタン（クリックでダイアログを開く）。
+ * 参加者の出欠回答の変更履歴を表示するボタン（履歴を取得してからダイアログを開く）。
  */
 export default function AttendanceHistoryButton({ groupId, eventId, userId, userName }: Properties) {
-    const [open, setOpen] = useState(false);
-    const [state, setState] = useState<FetchState>('loading');
-    const [histories, setHistories] = useState<AttendanceHistoryItem[]>([]);
+    const [isFetching, setIsFetching] = useState(false);
+    // 表示中の履歴（取得に失敗した場合は 'error'、ダイアログを閉じている場合は null）
+    const [histories, setHistories] = useState<AttendanceHistoryItem[] | 'error' | null>(null);
 
     const show = async () => {
-        setOpen(true);
-        setState('loading');
+        setIsFetching(true);
         try {
             setHistories(await getAttendanceHistory(groupId, eventId, userId));
-            setState('idle');
         } catch (e) {
             console.error(e);
-            setState('error');
+            setHistories('error');
+        } finally {
+            setIsFetching(false);
         }
     };
 
     return (
         <>
-            <Button variant="ghost" size="xs" aria-label={`${userName} さんの回答履歴`} onClick={() => void show()}>
+            <Button
+                variant="ghost"
+                size="xs"
+                aria-label={`${userName} さんの回答履歴`}
+                aria-busy={isFetching}
+                disabled={isFetching}
+                onClick={() => void show()}
+            >
                 履歴
             </Button>
-            {open && (
+            {histories && (
                 <Modal
                     title={`${userName} さんの回答履歴`}
-                    onDismiss={() => setOpen(false)}
-                    footer={<Button variant="secondary" onClick={() => setOpen(false)}>閉じる</Button>}
+                    onDismiss={() => setHistories(null)}
+                    footer={<Button variant="secondary" onClick={() => setHistories(null)}>閉じる</Button>}
                 >
                     <div className="mt-4 max-h-[60vh] overflow-y-auto">
-                        {state === 'loading' && <Message tone="muted">読込中…</Message>}
-                        {state === 'error' && <Message tone="error">履歴を取得できませんでした</Message>}
-                        {state === 'idle' && histories.length === 0 && (
+                        {histories === 'error' && <Message tone="error">履歴を取得できませんでした</Message>}
+                        {histories !== 'error' && histories.length === 0 && (
                             <Message tone="muted">回答の履歴はありません</Message>
                         )}
-                        {state === 'idle' && histories.length > 0 && (
+                        {histories !== 'error' && histories.length > 0 && (
                             <ol className="divide-y">
                                 {histories.map((history, index) => (
                                     <li

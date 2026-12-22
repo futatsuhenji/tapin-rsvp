@@ -21,6 +21,8 @@ import type { Editor, JSONContent } from '@tiptap/react';
 
 type Properties = {
     initialJson: JSONContent | null;
+    /** `initialJson` に対応するHTML（エディタはブラウザでしか動かないため、準備が整うまで代わりに表示する） */
+    initialHtml: string;
     /** 内容が変化するたびに（初期化時を含む）最新の内容を通知する */
     onChange: (payload: { json: JSONContent; html: string }) => void;
     /** 本文から、実際に送信されるメールのHTML文書を生成する */
@@ -29,7 +31,13 @@ type Properties = {
     readOnly?: boolean;
 };
 
-export default function RichMailEditor({ initialJson, onChange, renderPreview, readOnly = false }: Properties) {
+export default function RichMailEditor({
+    initialJson,
+    initialHtml,
+    onChange,
+    renderPreview,
+    readOnly = false,
+}: Properties) {
     const [isPreviewing, setIsPreviewing] = useState(false);
     const editor = useRichMailEditor(initialJson, !readOnly);
 
@@ -58,8 +66,7 @@ export default function RichMailEditor({ initialJson, onChange, renderPreview, r
         if (editor && editor.isEditable === readOnly) editor.setEditable(!readOnly, false);
     }, [editor, readOnly]);
 
-    if (!editor) return <p className="text-sm text-muted-foreground">エディタを準備しています…</p>;
-
+    const html = sanitizeMailHtml(editor ? editor.getHTML() : initialHtml);
     const showsPreview = readOnly || isPreviewing;
     return (
         <div>
@@ -88,12 +95,22 @@ export default function RichMailEditor({ initialJson, onChange, renderPreview, r
                     !showsPreview && 'focus-within:border-primary focus-within:ring-2 focus-within:ring-ring/40',
                 )}
             >
-                {showsPreview ? (
-                    <MailPreview html={renderPreview(sanitizeMailHtml(editor.getHTML()))} />
-                ) : (
+                {showsPreview && <MailPreview html={renderPreview(html)} />}
+                {!showsPreview && editor && (
                     <>
                         <Toolbar editor={editor} />
                         <EditorContent editor={editor} />
+                    </>
+                )}
+                {!showsPreview && !editor && (
+                    <>
+                        <div className="h-12 border-b bg-muted" />
+                        <div
+                            inert
+                            className="tiptap ProseMirror min-h-[260px] p-4"
+                            dangerouslySetInnerHTML={{ __html: html }}
+                            suppressHydrationWarning
+                        />
                     </>
                 )}
             </div>

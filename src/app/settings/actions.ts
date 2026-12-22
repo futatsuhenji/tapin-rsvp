@@ -8,6 +8,7 @@ import {
     verifyRegistrationResponse,
 } from '@simplewebauthn/server';
 import { and, asc, eq } from 'drizzle-orm';
+import { refresh } from 'next/cache';
 import { cookies } from 'next/headers';
 
 import { passkeys } from '@/db/schema';
@@ -58,7 +59,7 @@ export type PasskeyItem = {
  *
  * @returns パスキーの一覧
  */
-export async function listPasskeys(): Promise<ActionResult<PasskeyItem[]>> {
+export async function listPasskeys(): Promise<PasskeyItem[]> {
     const user = await requireUser();
     const database = await getDatabase();
     const items = await database
@@ -72,11 +73,11 @@ export async function listPasskeys(): Promise<ActionResult<PasskeyItem[]>> {
         .from(passkeys)
         .where(eq(passkeys.userId, user.id))
         .orderBy(asc(passkeys.createdAt));
-    return success(items.map((passkey) => ({
+    return items.map((passkey) => ({
         ...passkey,
         createdAt: passkey.createdAt.toISOString(),
         lastUsedAt: passkey.lastUsedAt?.toISOString() ?? null,
-    })));
+    }));
 }
 
 
@@ -91,7 +92,9 @@ export async function deletePasskey(id: string): Promise<ActionResult> {
     const deleted = await database.delete(passkeys)
         .where(and(eq(passkeys.id, id), eq(passkeys.userId, user.id)))
         .returning({ id: passkeys.id });
-    return deleted.length > 0 ? success() : failure('パスキーが見つかりません');
+    if (deleted.length === 0) return failure('パスキーが見つかりません');
+    refresh();
+    return success();
 }
 
 
@@ -166,5 +169,6 @@ export async function registerPasskey(credential: unknown): Promise<ActionResult
         deviceType: credentialDeviceType,
         backedUp: credentialBackedUp,
     });
+    refresh();
     return success();
 }

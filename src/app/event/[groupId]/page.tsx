@@ -10,6 +10,7 @@ import { EmptyState, LinkList, LinkListItem } from '@/components/ui/card';
 import { attendances, eventAdministrators, eventGroupAdministrators, eventGroups, events } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
+import { TIME_ZONE } from '@/utils/dateTime';
 
 import type { JSX } from 'react';
 import { notFound } from 'next/navigation';
@@ -26,6 +27,7 @@ type EventListItem = {
 };
 
 const dateTimeFormat = new Intl.DateTimeFormat('ja-JP', {
+    timeZone: TIME_ZONE,
     month: 'short',
     day: 'numeric',
     hour: '2-digit',

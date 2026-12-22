@@ -45,19 +45,19 @@ export function PageHeader({ title, description, actions, className }: {
     );
 }
 
-/** 読込中・エラーなど、ページの内容の代わりに表示する文 */
-export function PageMessage({ children, onRetry }: {
+/** ページを表示できないときに、内容の代わりに表示するエラー */
+export function PageError({ children, onRetry }: {
     children: React.ReactNode;
-    /** 指定すると、もう一度試すためのボタンを表示する */
-    onRetry?: () => void;
+    /** もう一度読み込むときに呼び出される */
+    onRetry: () => void;
 }) {
     return (
         <main
-            role={onRetry ? 'alert' : 'status'}
+            role="alert"
             className="flex min-h-[50vh] flex-col items-center justify-center gap-4 px-4 text-muted-foreground"
         >
             <p>{children}</p>
-            {onRetry && <Button variant="secondary" onClick={onRetry}>もう一度読み込む</Button>}
+            <Button variant="secondary" onClick={onRetry}>もう一度読み込む</Button>
         </main>
     );
 }
