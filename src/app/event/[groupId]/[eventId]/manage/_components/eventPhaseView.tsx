@@ -4,7 +4,9 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect, useRef } from 'react';
 
+import { cn } from '@/lib/utils';
 import { EVENT_PHASES } from '@/utils/eventPhase';
 
 import type { EventPhase } from '@/utils/eventPhase';
@@ -31,6 +33,7 @@ const PHASE_GUIDES: Record<EventPhase, { description: string; tasks: Task[] }> =
         tasks: [
             { label: '回答状況・招待メールの開封状況を確認する', target: '#participants' },
             { label: '参加者を追加する（追加した参加者には招待メールが自動で送信されます）', target: '#participants' },
+            { label: '未回答の参加者にリマインドを送る', target: '/manage/reminder' },
             { label: '参加者へお知らせを送る', target: '/manage/mailsend' },
             { label: '会費を設定する', target: '#fees' },
         ],
@@ -81,36 +84,43 @@ export function EventPhaseNavigator({ current, selected, onSelect }: {
     selected: EventPhase;
     onSelect: (phase: EventPhase) => void;
 }) {
+    const currentIndex = EVENT_PHASES.findIndex((phase) => phase.key === current);
+
+    // 狭い画面でも、現在のフェーズが見えるようにする
+    const scrollerReference = useRef<HTMLElement>(null);
+    useEffect(() => {
+        const scroller = scrollerReference.current;
+        const step = scroller?.querySelector<HTMLElement>('[aria-current="step"]');
+        if (scroller && step) scroller.scrollLeft = step.offsetLeft - (scroller.clientWidth - step.offsetWidth) / 2;
+    }, [current]);
+
     return (
-        <nav aria-label="イベントのフェーズ" className="overflow-x-auto">
-            <ol className="flex min-w-max gap-2">
+        <nav
+            ref={scrollerReference}
+            aria-label="イベントのフェーズ"
+            className="relative overflow-x-auto rounded-t-lg border bg-card"
+        >
+            <ol className="flex min-w-max">
                 {EVENT_PHASES.map((phase, index) => {
                     const isSelected = phase.key === selected;
                     const isCurrent = phase.key === current;
                     return (
-                        <li key={phase.key}>
+                        <li key={phase.key} className="flex-1">
                             <button
                                 type="button"
                                 onClick={() => onSelect(phase.key)}
                                 aria-current={isCurrent ? 'step' : undefined}
                                 aria-pressed={isSelected}
-                                className={[
-                                    'flex items-center gap-2 rounded-full border px-3 py-1.5',
-                                    'text-sm font-medium transition',
-                                    isSelected
-                                        ? 'border-blue-600 bg-blue-600 text-white'
-                                        : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300',
-                                ].join(' ')}
+                                className={cn(
+                                    'flex min-h-12 w-full items-center justify-center gap-2 px-4 text-sm whitespace-nowrap',
+                                    'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                                    isSelected ? 'bg-accent font-bold text-accent-foreground' : 'hover:bg-muted',
+                                    index < currentIndex && !isSelected && 'text-muted-foreground',
+                                )}
                             >
-                                <span className="text-xs opacity-70">{index + 1}</span>
                                 {phase.label}
                                 {isCurrent && (
-                                    <span
-                                        className={[
-                                            'rounded-full px-2 text-xs',
-                                            isSelected ? 'bg-white/20 text-white' : 'bg-blue-50 text-blue-700',
-                                        ].join(' ')}
-                                    >
+                                    <span className="rounded-sm bg-primary px-1.5 py-0.5 text-xs font-bold text-primary-foreground">
                                         現在
                                     </span>
                                 )}
@@ -125,32 +135,29 @@ export function EventPhaseNavigator({ current, selected, onSelect }: {
 
 
 /**
- * 選択中のフェーズで行うことを案内するカード。
+ * 選択中のフェーズで行うことの案内（ステッパーの下につなげて表示する）。
  */
 export function PhaseGuide({ phase, groupId, eventId }: { phase: EventPhase; groupId: string; eventId: string }) {
     const guide = PHASE_GUIDES[phase];
     const label = EVENT_PHASES.find((item) => item.key === phase)?.label;
     return (
-        <section className="rounded-lg border border-blue-100 bg-blue-50 p-5">
-            <h2 className="text-base font-semibold text-blue-900">{label}にやること</h2>
-            <p className="mt-1 text-sm text-blue-900/80">{guide.description}</p>
-            <ul className="mt-3 space-y-1.5 text-sm">
+        <div className="rounded-b-lg border border-t-0 bg-card p-5 sm:px-6">
+            <h2 className="font-bold">{label}にやること</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{guide.description}</p>
+            <ul className="mt-3 grid list-disc gap-x-10 gap-y-2 pl-5 text-sm leading-relaxed marker:text-muted-foreground md:grid-cols-2">
                 {guide.tasks.map((task) => (
-                    <li key={task.label} className="flex items-start gap-2 text-gray-800">
-                        <span aria-hidden="true" className="mt-0.5 text-blue-600">✓</span>
+                    <li key={task.label}>
                         {task.target ? (
                             <Link
                                 href={toHref(task.target, groupId, eventId)}
-                                className="text-blue-700 underline-offset-2 hover:underline"
+                                className="text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary"
                             >
                                 {task.label}
                             </Link>
-                        ) : (
-                            <span>{task.label}</span>
-                        )}
+                        ) : task.label}
                     </li>
                 ))}
             </ul>
-        </section>
+        </div>
     );
 }

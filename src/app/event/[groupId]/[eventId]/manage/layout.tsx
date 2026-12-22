@@ -3,7 +3,7 @@
 
 import { eq } from 'drizzle-orm';
 
-import ManageBreadcrumbs from './_components/manageBreadcrumbs';
+import ManageHeader from './_components/manageHeader';
 import { eventGroups, events } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
@@ -31,18 +31,16 @@ export default async function ManageLayout({
     }
 
     return (
-        <div className="min-h-screen bg-gray-50 text-gray-900">
+        <>
             {names && names.groupId === groupId && (
-                <div className="mx-auto max-w-6xl px-4 pt-4">
-                    <ManageBreadcrumbs
-                        groupId={groupId}
-                        eventId={eventId}
-                        groupName={names.groupName}
-                        eventName={names.eventName}
-                    />
-                </div>
+                <ManageHeader
+                    groupId={groupId}
+                    eventId={eventId}
+                    groupName={names.groupName}
+                    eventName={names.eventName}
+                />
             )}
             {children}
-        </div>
+        </>
     );
 }

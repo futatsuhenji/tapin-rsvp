@@ -51,10 +51,13 @@ export default function AttendanceHistoryButton({ groupId, eventId, userId, user
 
     return (
         <>
-            <Button variant="secondary" size="xs" onClick={() => void show()}>履歴</Button>
+            <Button variant="ghost" size="xs" aria-label={`${userName} さんの回答履歴`} onClick={() => void show()}>
+                履歴
+            </Button>
             {open && (
                 <Modal
                     title={`${userName} さんの回答履歴`}
+                    onDismiss={() => setOpen(false)}
                     footer={<Button variant="secondary" onClick={() => setOpen(false)}>閉じる</Button>}
                 >
                     <div className="mt-4 max-h-[60vh] overflow-y-auto">
@@ -64,21 +67,21 @@ export default function AttendanceHistoryButton({ groupId, eventId, userId, user
                             <Message tone="muted">回答の履歴はありません</Message>
                         )}
                         {state === 'idle' && histories.length > 0 && (
-                            <ol className="space-y-3">
+                            <ol className="divide-y">
                                 {histories.map((history, index) => (
                                     <li
                                         key={`${history.createdAt}-${index}`}
-                                        className="rounded-md border border-gray-200 p-3"
+                                        className="py-3"
                                     >
                                         <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <span className="text-sm font-semibold text-gray-900">
+                                            <span className="text-sm font-bold">
                                                 {history.attendance ? ATTENDANCE_LABELS[history.attendance] : '—'}
                                             </span>
-                                            <span className="text-xs text-gray-500">
+                                            <span className="text-xs text-muted-foreground">
                                                 {formatDateTime(history.createdAt, '-', { second: '2-digit' })}
                                             </span>
                                         </div>
-                                        <p className="mt-1 text-xs text-gray-500">
+                                        <p className="mt-1 text-xs text-muted-foreground">
                                             回答方法: {SOURCE_LABELS[history.source] ?? history.source}
                                         </p>
                                         {history.comment && (
