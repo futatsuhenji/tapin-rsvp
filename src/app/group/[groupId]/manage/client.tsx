@@ -4,10 +4,16 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import Breadcrumbs from '@/components/breadcrumbs';
+import { Page, PageHeader } from '@/components/page';
+import { Button, ButtonLink } from '@/components/ui/button';
+import { Card, CardHeader } from '@/components/ui/card';
+import { Checkbox, Field, Input, Textarea } from '@/components/ui/form';
+import { Message } from '@/components/ui/message';
+
+import type { SaveState } from '@/utils/uiState';
 
 export type GroupDetail = {
     id: string;
@@ -36,8 +42,6 @@ export type EventForm = {
     startsAt: string; // datetime-local
     endsAt: string; // datetime-local
 };
-
-type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 export type GroupManageActions = {
     updateGroup: (groupId: string, name: string, description: string) => Promise<GroupDetail>;
@@ -140,222 +144,167 @@ export default function GroupManagePage({
         }
     };
 
+    const handleEventFormChange = <K extends keyof EventForm>(key: K, value: EventForm[K]) => {
+        setEventForm((previous) => ({ ...previous, [key]: value }));
+    };
+
+    const ownerLabel = `所有者: ${group.ownerName ?? group.ownerEmail ?? group.ownerId}`;
+
     return (
-        <div className="min-h-screen bg-gray-50">
-            <div className="mx-auto max-w-6xl px-4 py-10 space-y-8">
-                <Breadcrumbs
-                    items={[
-                        { label: 'マイページ', href: '/mypage' },
-                        { label: group.name, href: `/event/${groupId}` },
-                        { label: 'グループ管理' },
-                    ]}
-                />
-                <header className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                    <div>
-                        <p className="text-sm text-gray-500">グループ管理</p>
-                        <h1 className="text-3xl font-semibold text-gray-900">{group.name}</h1>
-                    </div>
-                    <Link
-                        href={`/event/${groupId}`}
-                        className="rounded-md border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300"
-                    >
-                        イベント一覧を表示
-                    </Link>
-                </header>
+        <Page width="6xl" className="space-y-8">
+            <Breadcrumbs
+                items={[
+                    { label: 'マイページ', href: '/mypage' },
+                    { label: group.name, href: `/event/${groupId}` },
+                    { label: 'グループ管理' },
+                ]}
+            />
+            <PageHeader
+                label="グループ管理"
+                title={group.name}
+                actions={<ButtonLink href={`/event/${groupId}`} size="sm">イベント一覧を表示</ButtonLink>}
+            />
 
-                <section className="grid gap-4 md:grid-cols-2">
-                    <div className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
-                        <div className="flex items-center justify-between mb-4">
-                            <h2 className="text-lg font-semibold text-gray-900">グループ情報</h2>
-                            <span className="text-sm text-gray-500">所有者: {group.ownerName ?? group.ownerEmail ?? group.ownerId}</span>
-                        </div>
-                        <div className="space-y-4">
-                            <div>
-                                <label className="block text-sm font-medium text-gray-700">グループ名</label>
-                                <input
-                                    type="text"
-                                    value={groupName}
-                                    onChange={(e) => setGroupName(e.target.value)}
-                                    className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-sm font-medium text-gray-700">概要</label>
-                                <textarea
-                                    value={groupDescription}
-                                    onChange={(e) => setGroupDescription(e.target.value)}
-                                    rows={3}
-                                    className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                />
-                            </div>
-                            <button
-                                type="button"
-                                onClick={handleGroupSave}
-                                disabled={groupSaveState === 'saving'}
-                                className="inline-flex items-center justify-center rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                                {groupSaveState === 'saving' ? '保存中…' : '保存する'}
-                            </button>
-                            {groupSaveState === 'saved' && <p className="text-sm text-emerald-600">保存しました</p>}
-                            {groupSaveState === 'error' && <p className="text-sm text-red-600">保存に失敗しました</p>}
-                        </div>
-                    </div>
-
-                    <div className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
-                        <div className="flex items-center justify-between mb-4">
-                            <h2 className="text-lg font-semibold text-gray-900">グループ管理者</h2>
-                            <span className="text-sm text-gray-500">{admins.length} 名</span>
-                        </div>
-                        <div className="space-y-3">
-                            <div className="flex flex-col gap-2">
-                                <label className="text-sm font-medium text-gray-700">メールアドレスを追加</label>
-                                <div className="flex flex-col gap-2 sm:flex-row">
-                                    <input
-                                        type="email"
-                                        value={newAdminEmail}
-                                        onChange={(e) => setNewAdminEmail(e.target.value)}
-                                        className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                        placeholder="user@example.com"
-                                    />
-                                    <button
-                                        type="button"
-                                        onClick={handleAdminAdd}
-                                        disabled={adminSaveState === 'saving'}
-                                        className="sm:w-auto w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-                                    >
-                                        追加
-                                    </button>
-                                </div>
-                                {adminSaveState === 'error' && <p className="text-sm text-red-600">追加に失敗しました</p>}
-                                {adminSaveState === 'saved' && <p className="text-sm text-emerald-600">追加しました</p>}
-                            </div>
-
-                            <div className="divide-y divide-gray-200 rounded-md border border-gray-200">
-                                {admins.map((admin) => (
-                                    <div key={admin.id} className="flex items-center justify-between px-4 py-3">
-                                        <div>
-                                            <p className="text-sm font-semibold text-gray-900">{admin.name}</p>
-                                            <p className="text-xs text-gray-600">{admin.email}</p>
-                                            <p className="text-xs text-gray-500">{admin.role === 'owner' ? 'オーナー' : '管理者'}</p>
-                                        </div>
-                                        {admin.role !== 'owner' && (
-                                            <button
-                                                type="button"
-                                                onClick={() => handleAdminRemove(admin.id)}
-                                                disabled={adminSaveState === 'saving'}
-                                                className="text-sm text-red-600 hover:text-red-700"
-                                            >
-                                                削除
-                                            </button>
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <section className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
-                    <div className="flex items-center justify-between mb-4">
-                        <h2 className="text-lg font-semibold text-gray-900">イベント作成</h2>
-                        <span className="text-sm text-gray-500">所有者: {group.ownerName ?? group.ownerEmail ?? group.ownerId}</span>
-                    </div>
-                    <div className="grid gap-4 md:grid-cols-2">
-                        <Field label="イベント名" required>
-                            <input
-                                type="text"
-                                value={eventForm.name}
-                                onChange={(e) => setEventForm((previous) => ({ ...previous, name: e.target.value }))}
-                                className="w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                            />
+            <section className="grid gap-4 md:grid-cols-2">
+                <Card>
+                    <CardHeader title="グループ情報" className="mb-4">
+                        <span className="text-sm text-gray-500">{ownerLabel}</span>
+                    </CardHeader>
+                    <div className="space-y-4">
+                        <Field label="グループ名">
+                            <Input type="text" value={groupName} onChange={(e) => setGroupName(e.target.value)} />
                         </Field>
-                        <Field label="場所">
-                            <input
-                                type="text"
-                                value={eventForm.place}
-                                onChange={(e) => setEventForm((previous) => ({ ...previous, place: e.target.value }))}
-                                className="w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                            />
-                        </Field>
-                        <Field label="説明">
-                            <textarea
-                                value={eventForm.description}
-                                onChange={(e) => setEventForm((previous) => ({ ...previous, description: e.target.value }))}
+                        <Field label="概要">
+                            <Textarea
+                                value={groupDescription}
+                                onChange={(e) => setGroupDescription(e.target.value)}
                                 rows={3}
-                                className="w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                             />
                         </Field>
-                        <Field label="地図URL">
-                            <input
-                                type="url"
-                                value={eventForm.mapUrl}
-                                onChange={(e) => setEventForm((previous) => ({ ...previous, mapUrl: e.target.value }))}
-                                className="w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                placeholder="https://"
-                            />
-                        </Field>
-                        <Field label="開始日時">
-                            <input
-                                type="datetime-local"
-                                value={eventForm.startsAt}
-                                onChange={(e) => setEventForm((previous) => ({ ...previous, startsAt: e.target.value }))}
-                                className="w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                            />
-                        </Field>
-                        <Field label="終了日時">
-                            <input
-                                type="datetime-local"
-                                value={eventForm.endsAt}
-                                onChange={(e) => setEventForm((previous) => ({ ...previous, endsAt: e.target.value }))}
-                                className="w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                            />
-                        </Field>
-                        <Field label="回答期限">
-                            <input
-                                type="datetime-local"
-                                value={eventForm.registrationEndsAt}
-                                onChange={(e) => setEventForm((previous) => ({ ...previous, registrationEndsAt: e.target.value }))}
-                                className="w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                            />
-                        </Field>
-                        <Field label="参加者リスト共有">
-                            <label className="inline-flex items-center gap-2 text-gray-800">
-                                <input
-                                    type="checkbox"
-                                    checked={eventForm.allowVisitorListSharing}
-                                    onChange={(e) => setEventForm((previous) => ({ ...previous, allowVisitorListSharing: e.target.checked }))}
-                                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                                />
-                                <span>参加者同士でリストを閲覧可能にする</span>
-                            </label>
-                        </Field>
+                        <Button onClick={handleGroupSave} disabled={groupSaveState === 'saving'}>
+                            {groupSaveState === 'saving' ? '保存中…' : '保存する'}
+                        </Button>
+                        {groupSaveState === 'saved' && <Message tone="success">保存しました</Message>}
+                        {groupSaveState === 'error' && <Message tone="error">保存に失敗しました</Message>}
                     </div>
-                    <div className="mt-4 flex items-center gap-3">
-                        <button
-                            type="button"
-                            onClick={handleEventCreate}
-                            disabled={eventSaveState === 'saving'}
-                            className="rounded-md bg-blue-600 px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                            {eventSaveState === 'saving' ? '作成中…' : 'イベントを作成'}
-                        </button>
-                        {eventSaveState === 'saved' && <span className="text-sm text-emerald-600">作成しました</span>}
-                        {eventSaveState === 'error' && <span className="text-sm text-red-600">作成に失敗しました</span>}
-                    </div>
-                </section>
-            </div>
-        </div>
-    );
-}
+                </Card>
 
-function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
-    return (
-        <label className="block text-sm text-gray-800">
-            <div className="mb-1 font-medium">
-                {label}
-                {required && <span className="ml-1 text-red-600">*</span>}
-            </div>
-            {children}
-        </label>
+                <Card>
+                    <CardHeader title="グループ管理者" className="mb-4">
+                        <span className="text-sm text-gray-500">{admins.length} 名</span>
+                    </CardHeader>
+                    <div className="space-y-3">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                            <Field label="メールアドレスを追加" className="flex-1">
+                                <Input
+                                    type="email"
+                                    value={newAdminEmail}
+                                    onChange={(e) => setNewAdminEmail(e.target.value)}
+                                    placeholder="user@example.com"
+                                />
+                            </Field>
+                            <Button onClick={handleAdminAdd} disabled={adminSaveState === 'saving'}>追加</Button>
+                        </div>
+                        {adminSaveState === 'error' && <Message tone="error">追加に失敗しました</Message>}
+                        {adminSaveState === 'saved' && <Message tone="success">追加しました</Message>}
+
+                        <div className="divide-y divide-gray-200 rounded-md border border-gray-200">
+                            {admins.map((admin) => (
+                                <div key={admin.id} className="flex items-center justify-between px-4 py-3">
+                                    <div>
+                                        <p className="text-sm font-semibold text-gray-900">{admin.name}</p>
+                                        <p className="text-xs text-gray-600">{admin.email}</p>
+                                        <p className="text-xs text-gray-500">{admin.role === 'owner' ? 'オーナー' : '管理者'}</p>
+                                    </div>
+                                    {admin.role !== 'owner' && (
+                                        <Button
+                                            variant="danger"
+                                            size="xs"
+                                            onClick={() => handleAdminRemove(admin.id)}
+                                            disabled={adminSaveState === 'saving'}
+                                        >
+                                            削除
+                                        </Button>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </Card>
+            </section>
+
+            <Card as="section">
+                <CardHeader title="イベント作成" className="mb-4">
+                    <span className="text-sm text-gray-500">{ownerLabel}</span>
+                </CardHeader>
+                <div className="grid gap-4 md:grid-cols-2">
+                    <Field label="イベント名" required>
+                        <Input
+                            type="text"
+                            value={eventForm.name}
+                            onChange={(e) => handleEventFormChange('name', e.target.value)}
+                        />
+                    </Field>
+                    <Field label="場所">
+                        <Input
+                            type="text"
+                            value={eventForm.place}
+                            onChange={(e) => handleEventFormChange('place', e.target.value)}
+                        />
+                    </Field>
+                    <Field label="説明">
+                        <Textarea
+                            value={eventForm.description}
+                            onChange={(e) => handleEventFormChange('description', e.target.value)}
+                            rows={3}
+                        />
+                    </Field>
+                    <Field label="地図URL">
+                        <Input
+                            type="url"
+                            value={eventForm.mapUrl}
+                            onChange={(e) => handleEventFormChange('mapUrl', e.target.value)}
+                            placeholder="https://"
+                        />
+                    </Field>
+                    <Field label="開始日時">
+                        <Input
+                            type="datetime-local"
+                            value={eventForm.startsAt}
+                            onChange={(e) => handleEventFormChange('startsAt', e.target.value)}
+                        />
+                    </Field>
+                    <Field label="終了日時">
+                        <Input
+                            type="datetime-local"
+                            value={eventForm.endsAt}
+                            onChange={(e) => handleEventFormChange('endsAt', e.target.value)}
+                        />
+                    </Field>
+                    <Field label="回答期限">
+                        <Input
+                            type="datetime-local"
+                            value={eventForm.registrationEndsAt}
+                            onChange={(e) => handleEventFormChange('registrationEndsAt', e.target.value)}
+                        />
+                    </Field>
+                    <Field as="div" label="参加者リスト共有">
+                        <Checkbox
+                            checked={eventForm.allowVisitorListSharing}
+                            onChange={(e) => handleEventFormChange('allowVisitorListSharing', e.target.checked)}
+                        >
+                            参加者同士でリストを閲覧可能にする
+                        </Checkbox>
+                    </Field>
+                </div>
+                <div className="mt-4 flex items-center gap-3">
+                    <Button onClick={handleEventCreate} disabled={eventSaveState === 'saving'}>
+                        {eventSaveState === 'saving' ? '作成中…' : 'イベントを作成'}
+                    </Button>
+                    {eventSaveState === 'saved' && <Message tone="success">作成しました</Message>}
+                    {eventSaveState === 'error' && <Message tone="error">作成に失敗しました</Message>}
+                </div>
+            </Card>
+        </Page>
     );
 }

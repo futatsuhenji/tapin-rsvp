@@ -7,12 +7,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import RichMailEditor from '@/components/richMailEditor';
+import { Button } from '@/components/ui/button';
+import { CardHeader } from '@/components/ui/card';
+import { Checkbox, Field, Input, Textarea } from '@/components/ui/form';
+import { Alert, Message } from '@/components/ui/message';
 
 import { plainTextToDocument } from '@/hooks/useRichMailEditor';
 import { htmlToPlainText } from '@/utils/mailText';
 import { VISITOR_LIST_SHARING_NOTICE } from '@/utils/visitorListSharing';
 import type { JSONContent } from '@tiptap/react';
+import type { SaveState } from '@/utils/uiState';
 
+import MailPageFrame from '../_components/mailPageFrame';
 import {
     createInvitation,
     getInvitation,
@@ -31,12 +37,16 @@ import type { InvitationInput, SendSummary } from './actions';
  */
 type Mode = 'create' | 'edit' | 'view';
 
+const PAGE_TITLES: Record<Mode, string> = {
+    create: 'イベントメールの作成',
+    edit: 'イベントメールの編集',
+    view: 'イベントメールの閲覧',
+};
+
 type EventMail = {
     title: string;
     body: string;
 };
-
-type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 /** 高度な編集（リッチエディタ）で作成した本文 */
 type CustomMail = {
@@ -54,6 +64,18 @@ type SmtpSettingState = {
     fromName: string;
     fromEmail: string;
     hasPassword: boolean;
+};
+
+const DEFAULT_SMTP_SETTING: SmtpSettingState = {
+    enabled: false,
+    host: '',
+    port: '465',
+    secure: true,
+    user: '',
+    password: '',
+    fromName: '',
+    fromEmail: '',
+    hasPassword: false,
 };
 
 /**
@@ -94,17 +116,7 @@ export default function EventInvitationPage() {
     const [editorKey, setEditorKey] = useState(0);
     const [forceAdvanced, setForceAdvanced] = useState(false);
 
-    const [smtpSetting, setSmtpSetting] = useState<SmtpSettingState>({
-        enabled: false,
-        host: '',
-        port: '465',
-        secure: true,
-        user: '',
-        password: '',
-        fromName: '',
-        fromEmail: '',
-        hasPassword: false,
-    });
+    const [smtpSetting, setSmtpSetting] = useState<SmtpSettingState>(DEFAULT_SMTP_SETTING);
     const [smtpState, setSmtpState] = useState<SaveState>('idle');
     const [smtpError, setSmtpError] = useState('');
     const [visitorListSharing, setVisitorListSharing] = useState(false);
@@ -355,334 +367,210 @@ export default function EventInvitationPage() {
         }
     }, [groupId, eventId]);
 
-    // 送信済み（閲覧モード）でも、通常モードで作成したメールは通常の本文表示を使う
-    const showEditor = isOpenEditor;
+    const changeSmtpSetting = <K extends keyof SmtpSettingState>(key: K, value: SmtpSettingState[K]) => {
+        setSmtpSetting((previous) => ({ ...previous, [key]: value }));
+    };
+
+    const isBusy = isSaving || isSending;
+    const isSmtpDisabled = !canEdit || isBusy;
+    // 高度な編集で保存したメールは、リッチエディタを開いているときのみ編集できる
+    const isMailDisabled = !canEdit || (forceAdvanced && !isOpenEditor);
 
     return (
+        <MailPageFrame title={PAGE_TITLES[mode]}>
+            <section className="space-y-4">
+                <Field label="メールタイトル">
+                    <Input
+                        type="text"
+                        value={mail.title}
+                        disabled={isMailDisabled}
+                        onChange={(e) => setMail({ ...mail, title: e.target.value })}
+                    />
+                </Field>
 
-        <div className="max-w-[1200px] mx-auto px-6 py-6">
-            <div className="min-h-screen py-16 px-4">
-                <div className="mx-auto bg-white max-w-5xl min-h-[70vh] rounded-none p-8 shadow-md">
-                    <header className="mb-6">
-                        <h1 className="text-2xl">イベントメール
-                            {mode === 'create' && 'の作成'}
-                            {mode === 'edit' && 'の編集'}
-                            {mode === 'view' && 'の閲覧'}
-                        </h1>
-                    </header>
-                    <section>
-                        {/* タイトル */}
-                        <div className="mb-4">
-                            <label>
-                                <div style={{ display: showEditor ? 'none' : 'block' }} >メールタイトル</div>
-                                <input
-                                    type="text"
-                                    value={mail.title}
-                                    readOnly={!canEdit || forceAdvanced}
-                                    disabled={!canEdit || forceAdvanced}
-                                    onChange={(e) =>
-                                        setMail({ ...mail, title: e.target.value })
-                                    }
-                                    className={`
-                                        w-full
-                                        px-3 py-2
-                                        border border-gray-300
-                                        rounded-md
-                                        bg-white
-                                        focus:outline-none
-                                        focus:ring-1 focus:ring-blue-500
-                                        disabled:bg-gray-100
-                                        disabled:border-gray-200
-                                        disabled:text-gray-500
-                                        disabled:cursor-not-allowed
-                                    `}
-                                    style={{ display: showEditor ? 'none' : 'block' }}
-                                />
-                            </label>
-                        </div>
+                {/* 送信済み（閲覧モード）でも、通常モードで作成したメールは通常の本文表示を使う */}
+                {isOpenEditor ? (
+                    <RichMailEditor
+                        key={editorKey}
+                        open
+                        initialJson={editorSeed}
+                        forcePreview={mode === 'view'}
+                        readOnly={mode === 'view'}
+                        onChange={handleEditorChange}
+                        onSave={async ({ json, html }) => {
+                            if (!canEdit) return;
+                            const saved = await handleSave({ json, html });
+                            alert(saved ? '保存しました' : '保存に失敗しました');
+                        }}
+                    />
+                ) : (
+                    <Field label="メール本文">
+                        <Textarea
+                            value={mail.body}
+                            disabled={isMailDisabled}
+                            onChange={(e) => setMail({ ...mail, body: e.target.value })}
+                            rows={12}
+                        />
+                    </Field>
+                )}
+                {forceAdvanced && canEdit && !isOpenEditor && (
+                    <Message tone="warn">過去に高度な編集で保存されています。編集は「高度な編集」を使用してください。</Message>
+                )}
+            </section>
 
-                        {/* 本文 */}
-                        <div className="mb-4">
-                            <label>
-                                <div style={{ display: showEditor ? 'none' : 'block' }} >メール本文</div>
-                                <textarea
-                                    value={mail.body}
-                                    readOnly={!canEdit || forceAdvanced}
-                                    disabled={!canEdit || forceAdvanced}
-                                    onChange={(e) =>
-                                        setMail({ ...mail, body: e.target.value })
-                                    }
-                                    rows={12}
-                                    className={`
-                                        w-full
-                                        px-3 py-2
-                                        border border-gray-300
-                                        rounded-md
-                                        bg-white
-                                        focus:outline-none
-                                        focus:ring-1 focus:ring-blue-500
-                                        disabled:bg-gray-100
-                                        disabled:border-gray-200
-                                        disabled:text-gray-500
-                                        disabled:cursor-not-allowed
-                                    `}
-                                    style={{ display: showEditor ? 'none' : 'block' }}
-                                />
-                            </label>
-                        </div>
-                        {showEditor && (
-                            <div className="mb-4">
-                                <label className="block text-sm font-medium text-gray-700">メールタイトル</label>
-                                <input
-                                    type="text"
-                                    value={mail.title}
-                                    readOnly={!canEdit}
-                                    disabled={!canEdit}
-                                    onChange={(e) => setMail({ ...mail, title: e.target.value })}
-                                    className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100 disabled:border-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed"
-                                />
-                            </div>
-                        )}
-                        {showEditor && (
-                            <RichMailEditor
-                                key={editorKey}
-                                open={showEditor}
-                                initialJson={editorSeed}
-                                forcePreview={mode === 'view'}
-                                readOnly={mode === 'view'}
-                                onChange={handleEditorChange}
-                                onSave={async ({ json, html }) => {
-                                    if (!canEdit) return;
-                                    const saved = await handleSave({ json, html });
-                                    alert(saved ? '保存しました' : '保存に失敗しました');
-                                }}
+            {visitorListSharing && (
+                <Alert tone="info" className="mt-4">
+                    参加者一覧の共有が有効なため、送信する招待メールには「{VISITOR_LIST_SHARING_NOTICE}」と自動で記載されます。
+                </Alert>
+            )}
+
+            <section className="mt-10 rounded-md border border-gray-200 bg-gray-50 p-5">
+                <CardHeader
+                    title="メール送信元設定"
+                    description="イベントごとにSMTP設定とFromを上書きできます。未設定の場合は既定の接続を利用します。"
+                >
+                    <Checkbox
+                        checked={smtpSetting.enabled}
+                        onChange={(e) => changeSmtpSetting('enabled', e.target.checked)}
+                        disabled={isSmtpDisabled}
+                    >
+                        カスタム設定を使用
+                    </Checkbox>
+                </CardHeader>
+
+                {smtpSetting.enabled ? (
+                    <div className="mt-4 grid gap-4 md:grid-cols-2">
+                        <Field label="SMTPホスト">
+                            <Input
+                                type="text"
+                                value={smtpSetting.host}
+                                onChange={(e) => changeSmtpSetting('host', e.target.value)}
+                                disabled={isSmtpDisabled}
+                                placeholder="smtp.example.com"
                             />
-                        )}
-                        {forceAdvanced && canEdit && !isOpenEditor && (
-                            <p className="mt-2 text-sm text-amber-700">過去に高度な編集で保存されています。編集は「高度な編集」を使用してください。</p>
-                        )}
-                    </section>
-
-                    {visitorListSharing && (
-                        <p className="mt-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
-                            参加者一覧の共有が有効なため、送信する招待メールには「{VISITOR_LIST_SHARING_NOTICE}」と自動で記載されます。
-                        </p>
-                    )}
-
-                    <section className="mt-10 rounded-md border border-gray-200 bg-gray-50 p-5">
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                            <div>
-                                <h2 className="text-lg font-semibold text-gray-900">メール送信元設定</h2>
-                                <p className="text-sm text-gray-600">イベントごとにSMTP設定とFromを上書きできます。未設定の場合は既定の接続を利用します。</p>
-                            </div>
-                            <label className="inline-flex items-center gap-2 text-sm text-gray-700">
-                                <input
-                                    type="checkbox"
-                                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                                    checked={smtpSetting.enabled}
-                                    onChange={(e) => setSmtpSetting((previous) => ({ ...previous, enabled: e.target.checked }))}
-                                    disabled={mode === 'view' || isSending || isSaving}
+                        </Field>
+                        <div className="grid grid-cols-[2fr,1fr] items-end gap-3">
+                            <Field label="ポート">
+                                <Input
+                                    type="number"
+                                    value={smtpSetting.port}
+                                    onChange={(e) => changeSmtpSetting('port', e.target.value)}
+                                    disabled={isSmtpDisabled}
+                                    placeholder="465"
                                 />
-                                <span>カスタム設定を使用</span>
-                            </label>
-                        </div>
-
-                        {smtpSetting.enabled ? (
-                            <div className="mt-4 grid gap-4 md:grid-cols-2">
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700">SMTPホスト</label>
-                                    <input
-                                        type="text"
-                                        value={smtpSetting.host}
-                                        onChange={(e) => setSmtpSetting((previous) => ({ ...previous, host: e.target.value }))}
-                                        disabled={mode === 'view' || isSending || isSaving}
-                                        className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100 disabled:border-gray-200 disabled:text-gray-500"
-                                        placeholder="smtp.example.com"
-                                    />
-                                </div>
-                                <div className="grid grid-cols-[2fr,1fr] items-end gap-3">
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-700">ポート</label>
-                                        <input
-                                            type="number"
-                                            value={smtpSetting.port}
-                                            onChange={(e) => setSmtpSetting((previous) => ({ ...previous, port: e.target.value }))}
-                                            disabled={mode === 'view' || isSending || isSaving}
-                                            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100 disabled:border-gray-200 disabled:text-gray-500"
-                                            placeholder="465"
-                                        />
-                                    </div>
-                                    <label className="flex items-center gap-2 text-sm text-gray-700">
-                                        <input
-                                            type="checkbox"
-                                            className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                                            checked={smtpSetting.secure}
-                                            onChange={(e) => setSmtpSetting((previous) => ({ ...previous, secure: e.target.checked }))}
-                                            disabled={mode === 'view' || isSending || isSaving}
-                                        />
-                                        <span>TLS</span>
-                                    </label>
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700">ユーザー</label>
-                                    <input
-                                        type="text"
-                                        value={smtpSetting.user}
-                                        onChange={(e) => setSmtpSetting((previous) => ({ ...previous, user: e.target.value }))}
-                                        disabled={mode === 'view' || isSending || isSaving}
-                                        className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100 disabled:border-gray-200 disabled:text-gray-500"
-                                        placeholder="user@example.com"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700">パスワード</label>
-                                    <input
-                                        type="password"
-                                        value={smtpSetting.password}
-                                        onChange={(e) => setSmtpSetting((previous) => ({ ...previous, password: e.target.value }))}
-                                        disabled={mode === 'view' || isSending || isSaving}
-                                        className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100 disabled:border-gray-200 disabled:text-gray-500"
-                                        placeholder={smtpSetting.hasPassword ? '未入力の場合は変更しません' : 'SMTPパスワード'}
-                                    />
-                                    {smtpSetting.hasPassword && (
-                                        <p className="mt-1 text-xs text-gray-500">空欄のままにすると保存済みのパスワードを保持します。</p>
-                                    )}
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700">表示名 (From)</label>
-                                    <input
-                                        type="text"
-                                        value={smtpSetting.fromName}
-                                        onChange={(e) => setSmtpSetting((previous) => ({ ...previous, fromName: e.target.value }))}
-                                        disabled={mode === 'view' || isSending || isSaving}
-                                        className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100 disabled:border-gray-200 disabled:text-gray-500"
-                                        placeholder="Tap'n出欠"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700">送信元メールアドレス</label>
-                                    <input
-                                        type="email"
-                                        value={smtpSetting.fromEmail}
-                                        onChange={(e) => setSmtpSetting((previous) => ({ ...previous, fromEmail: e.target.value }))}
-                                        disabled={mode === 'view' || isSending || isSaving}
-                                        className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100 disabled:border-gray-200 disabled:text-gray-500"
-                                        placeholder="省略時はユーザーを利用"
-                                    />
-                                    <p className="mt-1 text-xs text-gray-500">空欄の場合はSMTPユーザーを使用します。</p>
-                                </div>
-                            </div>
-                        ) : (
-                            <p className="mt-3 text-sm text-gray-600">カスタム設定を無効にすると、標準のサーバーから送信します。</p>
-                        )}
-
-                        {smtpError && <p className="mt-3 text-sm text-red-600">{smtpError}</p>}
-
-                        <div className="mt-4 flex flex-wrap items-center gap-3">
-                            <button
-                                type="button"
-                                onClick={() => void handleSaveSmtp()}
-                                disabled={mode === 'view' || smtpState === 'saving' || isSaving || isSending}
-                                className="inline-flex items-center justify-center rounded-md bg-white px-4 py-2 text-sm font-medium text-blue-600 shadow-sm ring-1 ring-inset ring-blue-200 transition hover:bg-blue-50 disabled:opacity-50"
+                            </Field>
+                            <Checkbox
+                                checked={smtpSetting.secure}
+                                onChange={(e) => changeSmtpSetting('secure', e.target.checked)}
+                                disabled={isSmtpDisabled}
                             >
-                                {smtpState === 'saving' ? '保存中…' : '送信元設定を保存'}
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setSmtpSetting({
-                                    enabled: false,
-                                    host: '',
-                                    port: '465',
-                                    secure: true,
-                                    user: '',
-                                    password: '',
-                                    fromName: '',
-                                    fromEmail: '',
-                                    hasPassword: false,
-                                })}
-                                disabled={mode === 'view' || isSaving || isSending}
-                                className="inline-flex items-center justify-center rounded-md px-4 py-2 text-sm font-medium text-gray-700 ring-1 ring-inset ring-gray-200 transition hover:bg-gray-100 disabled:opacity-50"
-                            >
-                                既定設定に戻す
-                            </button>
-                            {smtpState === 'saved' && (
-                                <span className="text-sm text-emerald-600">保存しました</span>
-                            )}
+                                TLS
+                            </Checkbox>
                         </div>
-                    </section>
+                        <Field label="ユーザー">
+                            <Input
+                                type="text"
+                                value={smtpSetting.user}
+                                onChange={(e) => changeSmtpSetting('user', e.target.value)}
+                                disabled={isSmtpDisabled}
+                                placeholder="user@example.com"
+                            />
+                        </Field>
+                        <Field
+                            label="パスワード"
+                            hint={smtpSetting.hasPassword && '空欄のままにすると保存済みのパスワードを保持します。'}
+                        >
+                            <Input
+                                type="password"
+                                value={smtpSetting.password}
+                                onChange={(e) => changeSmtpSetting('password', e.target.value)}
+                                disabled={isSmtpDisabled}
+                                placeholder={smtpSetting.hasPassword ? '未入力の場合は変更しません' : 'SMTPパスワード'}
+                            />
+                        </Field>
+                        <Field label="表示名 (From)">
+                            <Input
+                                type="text"
+                                value={smtpSetting.fromName}
+                                onChange={(e) => changeSmtpSetting('fromName', e.target.value)}
+                                disabled={isSmtpDisabled}
+                                placeholder="Tap'n出欠"
+                            />
+                        </Field>
+                        <Field
+                            label="送信元メールアドレス"
+                            hint="空欄の場合はSMTPユーザーを使用します。"
+                        >
+                            <Input
+                                type="email"
+                                value={smtpSetting.fromEmail}
+                                onChange={(e) => changeSmtpSetting('fromEmail', e.target.value)}
+                                disabled={isSmtpDisabled}
+                                placeholder="省略時はユーザーを利用"
+                            />
+                        </Field>
+                    </div>
+                ) : (
+                    <p className="mt-3 text-sm text-gray-600">カスタム設定を無効にすると、標準のサーバーから送信します。</p>
+                )}
 
+                {smtpError && <Message tone="error" className="mt-3">{smtpError}</Message>}
 
-                    {/* フッター操作 */}
-                    <footer className="mt-4">
-                        {mode !== 'view' && (
-                            <div className="flex flex-wrap gap-4 items-center">
-                                {!forceAdvanced && (
-                                    <button
-                                        onClick={() => void handleSave()}
-                                        disabled={isSaving || isSending}
-                                        className={`
-                                            inline-flex items-center justify-center
-                                            rounded-md px-6 py-2
-                                            text-base font-medium text-blue-600
-                                            hover:bg-blue-100
-                                            disabled:opacity-50
-                                        `}
-                                    >
-                                        保存
-                                    </button>
-                                )}
-                                <button
-                                    onClick={() => {
-                                        if (isOpenEditor) {
-                                            void switchToNormalMode();
-                                        } else {
-                                            openAdvancedEditor();
-                                        }
-                                    }}
-                                    disabled={isSaving || isSending}
-                                    className={`
-                                        inline-flex items-center justify-center
-                                        rounded-md px-6 py-2
-                                        text-base font-medium text-blue-600
-                                        hover:bg-blue-100
-                                        disabled:opacity-50
-                                    `}
-                                >
-                                    {isOpenEditor ? '通常モードに切り替える' : '高度な編集を開く'}
-                                </button>
-                                <button
-                                    onClick={handleSend}
-                                    disabled={isSending || isSaving}
-                                    className={`
-                                        inline-flex items-center justify-center
-                                        rounded-md px-6 py-2
-                                        bg-blue-600 text-white
-                                        hover:bg-blue-700
-                                        disabled:opacity-50
-                                    `}
-                                >
-                                    {isSending ? '送信中…' : 'メール送信'}
-                                </button>
-                            </div>
-                        )}
-
-                        {mode === 'view' && (
-                            <div className="flex flex-wrap items-center gap-4">
-                                <p style={{ color: '#666' }}>
-                                    このメールは送付済みのため編集できません
-                                </p>
-                                <button
-                                    onClick={handleSend}
-                                    disabled={isSending}
-                                    className="inline-flex items-center justify-center rounded-md bg-blue-600 px-6 py-2 text-base font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-                                >
-                                    {isSending ? '再送中…' : '再送'}
-                                </button>
-                            </div>
-                        )}
-                    </footer>
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                    <Button
+                        variant="secondary"
+                        onClick={() => void handleSaveSmtp()}
+                        disabled={isSmtpDisabled || smtpState === 'saving'}
+                    >
+                        {smtpState === 'saving' ? '保存中…' : '送信元設定を保存'}
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        onClick={() => setSmtpSetting(DEFAULT_SMTP_SETTING)}
+                        disabled={isSmtpDisabled}
+                    >
+                        既定設定に戻す
+                    </Button>
+                    {smtpState === 'saved' && <Message tone="success">保存しました</Message>}
                 </div>
-            </div>
-        </div>
+            </section>
+
+            {/* フッター操作 */}
+            <footer className="mt-4 flex flex-wrap items-center gap-4">
+                {canEdit ? (
+                    <>
+                        {!forceAdvanced && (
+                            <Button variant="ghostPrimary" size="lg" onClick={() => void handleSave()} disabled={isBusy}>
+                                保存
+                            </Button>
+                        )}
+                        <Button
+                            variant="ghostPrimary"
+                            size="lg"
+                            onClick={() => {
+                                if (isOpenEditor) {
+                                    void switchToNormalMode();
+                                } else {
+                                    openAdvancedEditor();
+                                }
+                            }}
+                            disabled={isBusy}
+                        >
+                            {isOpenEditor ? '通常モードに切り替える' : '高度な編集を開く'}
+                        </Button>
+                        <Button size="lg" onClick={handleSend} disabled={isBusy}>
+                            {isSending ? '送信中…' : 'メール送信'}
+                        </Button>
+                    </>
+                ) : (
+                    <>
+                        <p className="text-gray-500">このメールは送付済みのため編集できません</p>
+                        <Button size="lg" onClick={handleSend} disabled={isSending}>
+                            {isSending ? '再送中…' : '再送'}
+                        </Button>
+                    </>
+                )}
+            </footer>
+        </MailPageFrame>
     );
 }

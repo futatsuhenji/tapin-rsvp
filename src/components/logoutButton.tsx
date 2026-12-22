@@ -6,6 +6,7 @@
 import { useState } from 'react';
 
 import { logout } from '@/app/logout/actions';
+import { Button } from '@/components/ui/button';
 
 
 export default function LogoutButton() {
@@ -25,17 +26,8 @@ export default function LogoutButton() {
     };
 
     return (
-        <button
-            type="button"
-            onClick={() => void handleLogout()}
-            disabled={isLoggingOut}
-            className={[
-                'inline-flex items-center justify-center rounded-md border border-gray-200 bg-white px-4 py-2',
-                'text-sm font-semibold text-gray-700 shadow-sm transition hover:border-gray-300',
-                'disabled:cursor-not-allowed disabled:opacity-60',
-            ].join(' ')}
-        >
+        <Button variant="secondary" onClick={() => void handleLogout()} disabled={isLoggingOut}>
             {isLoggingOut ? 'ログアウト中…' : 'ログアウト'}
-        </button>
+        </Button>
     );
 }

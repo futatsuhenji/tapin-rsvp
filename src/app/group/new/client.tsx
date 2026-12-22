@@ -6,7 +6,11 @@
 import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-type SaveState = 'idle' | 'saving' | 'error';
+import { Button } from '@/components/ui/button';
+import { Field, Input, Textarea } from '@/components/ui/form';
+import { Alert, Message } from '@/components/ui/message';
+
+import type { SaveState } from '@/utils/uiState';
 
 type Properties = {
     ownerId: string | null;
@@ -37,44 +41,32 @@ export default function GroupCreateForm({ ownerId, onGroupCreate }: Properties) 
     };
 
     if (!ownerId) {
-        return (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-                ログインしてからグループを作成してください。
-            </div>
-        );
+        return <Alert tone="error">ログインしてからグループを作成してください。</Alert>;
     }
 
     return (
         <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-                <label className="block text-sm font-medium text-gray-700">グループ名</label>
-                <input
+            <Field label="グループ名">
+                <Input
                     type="text"
                     value={name}
                     onChange={(event) => setName(event.target.value)}
                     required
-                    className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                     placeholder="例: サークルA"
                 />
-            </div>
-            <div>
-                <label className="block text-sm font-medium text-gray-700">概要 (任意)</label>
-                <textarea
+            </Field>
+            <Field label="概要 (任意)">
+                <Textarea
                     value={description}
                     onChange={(event) => setDescription(event.target.value)}
                     rows={3}
-                    className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                     placeholder="グループの紹介や目的"
                 />
-            </div>
-            <button
-                type="submit"
-                disabled={saveState === 'saving'}
-                className="inline-flex items-center justify-center rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-            >
+            </Field>
+            <Button type="submit" disabled={saveState === 'saving'}>
                 {saveState === 'saving' ? '作成中…' : '作成する'}
-            </button>
-            {saveState === 'error' && <p className="text-sm text-red-600">グループの作成に失敗しました</p>}
+            </Button>
+            {saveState === 'error' && <Message tone="error">グループの作成に失敗しました</Message>}
         </form>
     );
 }

@@ -9,18 +9,11 @@ import { AttendanceType } from '@/db/enums';
 import { attendances, events } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { requireEventManager } from '@/utils/action';
+import { RECEPTION_ATTENDANCE_LABELS } from '@/utils/attendanceLabels';
 import { buildContentDisposition, buildCsv } from '@/utils/csv';
 
 import type { NextRequest } from 'next/server';
 
-
-/** CSVエクスポート時の出欠の表記（管理ダッシュボードの表記に合わせる） */
-const EXPORT_ATTENDANCE_LABELS: Record<AttendanceType, string> = {
-    PRESENCE: '出席',
-    PRESENCE_PARTIALLY: '遅刻・早退',
-    ABSENCE: '欠席',
-    UNANSWERED: '参加申込者',
-};
 
 const exportDateTimeFormat = new Intl.DateTimeFormat('ja-JP', {
     timeZone: 'Asia/Tokyo',
@@ -71,7 +64,7 @@ export async function GET(
             return [
                 attendance.user.name,
                 attendance.user.email,
-                EXPORT_ATTENDANCE_LABELS[attendance.attendance ?? AttendanceType.UNANSWERED],
+                RECEPTION_ATTENDANCE_LABELS[attendance.attendance ?? AttendanceType.UNANSWERED],
                 attendance.comment,
                 exportDateTimeFormat.format(attendance.updatedAt),
                 attendance.isMailOpened ? '開封済み' : '未開封',

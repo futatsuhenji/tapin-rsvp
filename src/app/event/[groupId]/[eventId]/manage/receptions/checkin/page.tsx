@@ -4,12 +4,16 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 
-
 import { checkinByCode, updateReception } from '../actions';
-import type { AttendanceStatus, Attendee } from '../actions';
+import type { Attendee } from '../actions';
+import { PageContainer, PageHeader } from '@/components/page';
+import { Button, ButtonLink } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Alert, Message } from '@/components/ui/message';
+import { RECEPTION_ATTENDANCE_LABELS } from '@/utils/attendanceLabels';
+import { formatDateTime } from '@/utils/dateTime';
 
 
 type CheckinAttendee = Attendee;
@@ -18,26 +22,6 @@ type CheckinResult =
     | { state: 'loading' }
     | { state: 'error'; message: string }
     | { state: 'done'; alreadyCheckedIn: boolean; attendee: CheckinAttendee };
-
-const RESPONSE_LABELS: Record<AttendanceStatus, string> = {
-    PRESENCE: '出席',
-    PRESENCE_PARTIALLY: '遅刻・早退',
-    ABSENCE: '欠席',
-    UNANSWERED: '参加申込者',
-};
-
-const CHECKED_IN_CLASS = 'text-sm font-semibold text-emerald-800';
-const ALREADY_CHECKED_IN_CLASS = 'text-sm font-semibold text-amber-800';
-
-function formatDateTime(value: string | null | undefined): string {
-    if (!value) return '-';
-    return new Intl.DateTimeFormat('ja-JP', {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-    }).format(new Date(value));
-}
 
 export default function ReceptionCheckinPage() {
     const { groupId, eventId } = useParams<{ groupId: string; eventId: string }>();
@@ -93,31 +77,22 @@ export default function ReceptionCheckinPage() {
     };
 
     return (
-        <div className="mx-auto max-w-xl px-4 py-10">
-            <header className="mb-6">
-                <p className="text-sm text-gray-500">QRコードで受付</p>
-                <h1 className="text-2xl font-semibold text-gray-900">受付</h1>
-            </header>
+        <PageContainer width="xl">
+            <PageHeader className="mb-6" label="QRコードで受付" title="受付" />
 
             {result.state === 'loading' && (
-                <div className="rounded-lg border border-gray-200 bg-white p-6 text-gray-600 shadow-sm">受付しています…</div>
+                <Card className="text-gray-600">受付しています…</Card>
             )}
 
             {result.state === 'error' && (
-                <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-red-800 shadow-sm">
-                    {result.message}
-                </div>
+                <Alert tone="error" className="p-6 text-base">{result.message}</Alert>
             )}
 
             {result.state === 'done' && (
-                <section
-                    className={`rounded-lg border p-6 shadow-sm ${
-                        result.alreadyCheckedIn ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50'
-                    }`}
-                >
-                    <p className={result.alreadyCheckedIn ? ALREADY_CHECKED_IN_CLASS : CHECKED_IN_CLASS}>
+                <Alert tone={result.alreadyCheckedIn ? 'warn' : 'success'} className="p-6">
+                    <p className="font-semibold">
                         {result.alreadyCheckedIn
-                            ? `既に受付済みです（${formatDateTime(result.attendee.receptionUpdatedAt)}）`
+                            ? `既に受付済みです（${formatDateTime(result.attendee.receptionUpdatedAt, '-', { year: undefined })}）`
                             : '受付しました'}
                     </p>
                     <p className="mt-2 text-2xl font-semibold text-gray-900">{result.attendee.name}</p>
@@ -125,7 +100,7 @@ export default function ReceptionCheckinPage() {
                     <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
                         <div>
                             <dt className="text-gray-500">事前回答</dt>
-                            <dd className="font-medium text-gray-900">{RESPONSE_LABELS[result.attendee.response]}</dd>
+                            <dd className="font-medium text-gray-900">{RECEPTION_ATTENDANCE_LABELS[result.attendee.response]}</dd>
                         </div>
                         <div>
                             <dt className="text-gray-500">会費</dt>
@@ -140,38 +115,26 @@ export default function ReceptionCheckinPage() {
                         </div>
                     </dl>
                     {result.attendee.comment && (
-                        <p className="mt-3 whitespace-pre-wrap text-sm text-gray-700">
-                            コメント: {result.attendee.comment}
-                        </p>
+                        <Message className="mt-3 whitespace-pre-wrap">コメント: {result.attendee.comment}</Message>
                     )}
                     {result.attendee.feeAmount !== null && result.attendee.feePaid < result.attendee.feeAmount && (
-                        <button
-                            type="button"
+                        <Button
+                            variant="accent"
                             onClick={() => void collectFee(result.attendee)}
                             disabled={isCollecting}
-                            className={[
-                                'mt-4 inline-flex items-center justify-center rounded-md bg-indigo-600 px-4 py-2',
-                                'text-sm font-semibold text-white shadow-sm hover:bg-indigo-700',
-                                'disabled:cursor-not-allowed disabled:opacity-60',
-                            ].join(' ')}
+                            className="mt-4"
                         >
                             {isCollecting ? '更新中…' : '会費を全額徴収済みにする'}
-                        </button>
+                        </Button>
                     )}
-                    {feeMessage && <p className="mt-2 text-sm text-gray-700">{feeMessage}</p>}
-                </section>
+                    {feeMessage && <Message className="mt-2">{feeMessage}</Message>}
+                </Alert>
             )}
 
             <p className="mt-6 text-sm text-gray-600">続けて受付する場合は、次の参加者のQRコードを読み取ってください。</p>
-            <Link
-                href={`/event/${groupId}/${eventId}/manage/receptions`}
-                className={[
-                    'mt-3 inline-flex rounded-md border border-gray-200 bg-white px-3 py-2',
-                    'text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300',
-                ].join(' ')}
-            >
+            <ButtonLink href={`/event/${groupId}/${eventId}/manage/receptions`} size="sm" className="mt-3">
                 当日出欠管理へ
-            </Link>
-        </div>
+            </ButtonLink>
+        </PageContainer>
     );
 }

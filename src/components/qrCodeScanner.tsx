@@ -5,6 +5,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import { Message } from '@/components/ui/message';
+
 
 /** 読み取りの間隔（ミリ秒） */
 const SCAN_INTERVAL_MS = 250;
@@ -171,7 +173,7 @@ export default function QrCodeScanner({ onDetect }: Properties) {
                 <div className="pointer-events-none absolute inset-[15%] rounded-lg border-4 border-white/70" />
             </div>
             <canvas ref={canvasReference} className="hidden" />
-            {error && <p className="text-sm text-red-600">{error}</p>}
+            {error && <Message tone="error">{error}</Message>}
         </div>
     );
 }

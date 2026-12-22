@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { and, asc, eq, exists, or } from 'drizzle-orm';
-import Link from 'next/link';
 
 import Breadcrumbs from '@/components/breadcrumbs';
+import { Page, PageHeader } from '@/components/page';
+import { ButtonLink } from '@/components/ui/button';
+import { EmptyCard, ListItemCard } from '@/components/ui/card';
 import { attendances, eventAdministrators, eventGroupAdministrators, eventGroups, events } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
@@ -96,66 +98,51 @@ export default async function EventListPage({ params }: { params: Promise<{ grou
     });
 
     return (
-        <div className="min-h-screen bg-gray-50">
-            <div className="mx-auto max-w-6xl px-4 py-10 space-y-6">
-                <Breadcrumbs items={[{ label: 'マイページ', href: '/mypage' }, { label: group.name }]} />
-                <header className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                    <div>
-                        <p className="text-sm text-gray-500">イベント一覧</p>
-                        <h1 className="text-3xl font-semibold text-gray-900">{group.name}</h1>
-                    </div>
-                    {(isGroupOwner || isGroupAdmin) && (
-                        <Link
-                            href={`/group/${groupId}/manage`}
-                            className="rounded-md border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300"
-                        >
-                            グループ管理へ
-                        </Link>
-                    )}
-                </header>
+        <Page width="6xl" className="space-y-6">
+            <Breadcrumbs items={[{ label: 'マイページ', href: '/mypage' }, { label: group.name }]} />
+            <PageHeader
+                label="イベント一覧"
+                title={group.name}
+                actions={(isGroupOwner || isGroupAdmin) && (
+                    <ButtonLink href={`/group/${groupId}/manage`} size="sm">グループ管理へ</ButtonLink>
+                )}
+            />
 
-                {eventList.length === 0 ? (
-                    <div className="rounded-lg border border-gray-200 bg-white p-6 text-center text-gray-600">イベントがありません</div>
-                ) : (
-                    <div className="grid gap-4 md:grid-cols-2">
-                        {eventList.map((event) => (
-                            <div key={event.id} className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm flex flex-col gap-3">
-                                <div className="flex items-start justify-between">
-                                    <div>
-                                        <h2 className="text-xl font-semibold text-gray-900">{event.name}</h2>
-                                        {event.description && (
-                                            <p className="mt-1 text-sm text-gray-700 line-clamp-2">{event.description}</p>
-                                        )}
-                                    </div>
-                                </div>
-                                <div className="text-sm text-gray-600">
-                                    <p>日時: {formatDateRange(event.startsAt, event.endsAt)}</p>
-                                    <p>場所: {event.place || '未設定'}</p>
-                                    {event.registrationEndsAt && (
-                                        <p>回答期限: {formatDateRange(event.registrationEndsAt, null)}</p>
-                                    )}
-                                </div>
-                                <div className="flex gap-3">
-                                    <Link
-                                        href={`/event/${groupId}/${event.id}`}
-                                        className="rounded-md border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:border-gray-300"
-                                    >
-                                        詳細へ
-                                    </Link>
+            {eventList.length === 0 ? (
+                <EmptyCard>イベントがありません</EmptyCard>
+            ) : (
+                <div className="grid gap-4 md:grid-cols-2">
+                    {eventList.map((event) => (
+                        <ListItemCard
+                            key={event.id}
+                            title={event.name}
+                            description={event.description}
+                            actions={(
+                                <>
+                                    <ButtonLink href={`/event/${groupId}/${event.id}`} size="sm">詳細へ</ButtonLink>
                                     {event.canManage && (
-                                        <Link
+                                        <ButtonLink
                                             href={`/event/${groupId}/${event.id}/manage`}
-                                            className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
+                                            variant="primary"
+                                            size="sm"
                                         >
                                             管理ダッシュボード
-                                        </Link>
+                                        </ButtonLink>
                                     )}
-                                </div>
+                                </>
+                            )}
+                        >
+                            <div className="text-sm text-gray-600">
+                                <p>日時: {formatDateRange(event.startsAt, event.endsAt)}</p>
+                                <p>場所: {event.place || '未設定'}</p>
+                                {event.registrationEndsAt && (
+                                    <p>回答期限: {formatDateRange(event.registrationEndsAt, null)}</p>
+                                )}
                             </div>
-                        ))}
-                    </div>
-                )}
-            </div>
-        </div>
+                        </ListItemCard>
+                    ))}
+                </div>
+            )}
+        </Page>
     );
 }

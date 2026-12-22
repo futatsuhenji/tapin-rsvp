@@ -4,14 +4,8 @@
 import { getMailTransporter } from '@/lib/nodemailer';
 import { AttendanceType } from '@/db/enums';
 import { buildAttendanceLink, buildEventPageLink } from '@/utils/attendance';
+import { ATTENDANCE_LABELS } from '@/utils/attendanceLabels';
 import { getEnvironmentValueOrThrow } from '@/utils/environ';
-
-const attendanceLabel: Record<string, string> = {
-    PRESENCE: '出席',
-    PRESENCE_PARTIALLY: '遅刻・早退',
-    ABSENCE: '欠席',
-    UNANSWERED: '未回答',
-};
 
 export const sendAttendanceConfirmationMail = async ({
     to,
@@ -31,7 +25,7 @@ export const sendAttendanceConfirmationMail = async ({
     token: string;
 }) => {
     const transporter = await getMailTransporter();
-    const statusText = attendanceLabel[attendance] || '未回答';
+    const statusText = ATTENDANCE_LABELS[attendance] || '未回答';
     const origin = process.env.NEXT_PUBLIC_APP_URL!;
 
     const attendUrl = buildAttendanceLink({ origin, groupId, eventId, token, action: 'attend' });
