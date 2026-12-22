@@ -54,7 +54,7 @@ export function InsertDialog({
                 {children}
             </div>
             {error && <Message tone="error" role="alert" className="mt-3">{error}</Message>}
-            {helperText && <p className="mt-3 text-xs text-gray-500">{helperText}</p>}
+            {helperText && <p className="mt-3 text-xs text-muted-foreground">{helperText}</p>}
         </Modal>
     );
 }

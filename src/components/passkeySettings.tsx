@@ -93,7 +93,7 @@ export default function PasskeySettings() {
                 title="パスキー"
                 description="パスキーを登録すると、メールを使わずに指紋認証・顔認証・PINなどでログインできます。"
             >
-                <Button onClick={() => void handleRegister()} disabled={!supported || isBusy} className="shrink-0">
+                <Button variant="secondary" onClick={() => void handleRegister()} disabled={!supported || isBusy} className="shrink-0">
                     パスキーを登録
                 </Button>
             </CardHeader>
@@ -104,15 +104,15 @@ export default function PasskeySettings() {
             {isLoading && <Message tone="muted">読込中…</Message>}
             {!isLoading && passkeys.length === 0 && <Message tone="muted">登録済みのパスキーはありません。</Message>}
             {!isLoading && passkeys.length > 0 && (
-                <ul className="divide-y divide-gray-100 rounded-md border border-gray-200">
+                <ul className="divide-y border-t">
                     {passkeys.map((passkey) => (
-                        <li key={passkey.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                        <li key={passkey.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                             <div>
-                                <p className="text-sm font-medium text-gray-900">
+                                <p className="text-sm font-bold">
                                     パスキー（{formatDateTime(passkey.createdAt)} 登録）
-                                    {passkey.backedUp && <Badge tone="sky" className="ml-2">同期済み</Badge>}
+                                    {passkey.backedUp && <Badge tone="blue" className="ml-2">同期済み</Badge>}
                                 </p>
-                                <p className="text-xs text-gray-500">
+                                <p className="text-xs text-muted-foreground">
                                     最終使用: {formatDateTime(passkey.lastUsedAt, '未使用')}
                                 </p>
                             </div>

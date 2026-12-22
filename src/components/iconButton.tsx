@@ -18,8 +18,8 @@ export function IconButton({ active, onClick, label, children }: {
             title={label}
             className={cn(
                 'inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors select-none',
-                'outline-none focus-visible:ring-2 focus-visible:ring-blue-300',
-                active ? 'bg-blue-100 text-blue-700' : 'text-gray-700 hover:bg-gray-200',
+                'outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                active ? 'bg-accent text-accent-foreground' : 'text-foreground hover:bg-secondary',
             )}
             onClick={onClick}
         >
