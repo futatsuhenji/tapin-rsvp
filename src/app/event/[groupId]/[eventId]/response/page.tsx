@@ -8,14 +8,14 @@ import { useParams, useSearchParams } from 'next/navigation';
 
 import { getResponseEventInfo } from './actions';
 import { Page } from '@/components/page';
-import { buttonVariants } from '@/components/ui/button';
+import { ButtonLink, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { cn } from '@/lib/utils';
+import { Alert } from '@/components/ui/message';
 
-const messages: Record<string, { title: string; detail: string }> = {
-    attend: { title: '参加を受け付けました', detail: 'ご回答ありがとうございます。' },
-    absence: { title: '不参加を受け付けました', detail: 'ご回答ありがとうございます。' },
-    closed: { title: '回答期限を過ぎています', detail: '回答期限を過ぎているため、出欠の回答を受け付けられませんでした。' },
+const messages: Record<string, { title: string; detail: string; tone: 'success' | 'warn' }> = {
+    attend: { title: '出席で受け付けました', detail: '当日お待ちしています。', tone: 'success' },
+    absence: { title: '欠席で受け付けました', detail: 'ご回答ありがとうございます。', tone: 'success' },
+    closed: { title: '回答期限を過ぎています', detail: '回答期限を過ぎているため、出欠の回答を受け付けられませんでした。', tone: 'warn' },
 };
 
 type EventInfo = {
@@ -82,37 +82,39 @@ export default function AttendanceResponsePage() {
     }, [decision, eventInfo, eventPageUrl]);
 
     return (
-        <Page width="2xl">
-            <Card className="p-8">
-                <h1 className="text-2xl font-semibold text-gray-900">{message.title}</h1>
-                <p className="mt-2 text-gray-700">{message.detail}</p>
+        <Page width="xl">
+            <Card>
+                <Alert tone={message.tone} className="p-5">
+                    <h1 className="text-2xl font-bold">{message.title}</h1>
+                    <p className="mt-1">{message.detail}</p>
+                </Alert>
 
-                <div className="mt-6 rounded-md bg-blue-50 px-4 py-3 text-blue-800">
-                    <p className="text-sm font-semibold">{loading ? '読み込み中…' : eventInfo.groupName || 'グループ名 未取得'}</p>
-                    <p className="text-lg font-bold">{loading ? '' : eventInfo.eventName || 'イベント名 未取得'}</p>
+                <div className="mt-6" aria-busy={loading}>
+                    <p className="text-sm text-muted-foreground">
+                        {loading ? 'イベントの情報を読み込んでいます…' : eventInfo.groupName}
+                    </p>
+                    {eventInfo.eventName && (
+                        <p className="mt-1 text-xl font-bold wrap-anywhere">{eventInfo.eventName}</p>
+                    )}
                 </div>
 
-                {calendarUrl && (
-                    <a
-                        className={cn(buttonVariants({ variant: 'success' }), 'mt-6')}
-                        href={calendarUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                    >
-                        Google カレンダーに追加
-                    </a>
-                )}
-
-                {decision !== 'closed' && groupId && eventId && (
-                    <a
-                        className="mt-6 ml-0 inline-flex items-center text-sm text-blue-600 hover:underline sm:ml-4"
-                        href={`/event/${groupId}/${eventId}`}
-                    >
-                        回答内容の確認・コメントの入力はこちら
-                    </a>
-                )}
-
-                <p className="mt-6 text-sm text-gray-500">このページは出欠登録結果を表示しています。</p>
+                <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                    {decision !== 'closed' && groupId && eventId && (
+                        <ButtonLink href={`/event/${groupId}/${eventId}`} prefetch={false}>
+                            回答の確認・コメントの入力
+                        </ButtonLink>
+                    )}
+                    {calendarUrl && (
+                        <a
+                            className={buttonVariants({ variant: 'secondary' })}
+                            href={calendarUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                        >
+                            Google カレンダーに追加
+                        </a>
+                    )}
+                </div>
             </Card>
         </Page>
     );
