@@ -8,7 +8,7 @@ export default async function MailSendManagePage({ params }: { params: Promise<{
 
     return (
         <Page width="3xl" className="space-y-6">
-            <PageHeader title="お知らせメール" description="参加者に、案内やお礼などのメールを送ります。" />
+            <PageHeader title="お知らせメール" />
             <MailSendForm groupId={groupId} eventId={eventId} />
         </Page>
     );

@@ -35,8 +35,8 @@ import type { Invitation, InvitationInput, SendSummary, SmtpSetting } from '../a
 type Mode = 'create' | 'edit' | 'view';
 
 const MODE_DESCRIPTIONS: Record<Mode, string> = {
-    create: 'まだ保存されていません。作成して送信すると、参加者全員に届きます。',
-    edit: '下書きを保存済みです。送信すると、参加者全員に届きます。',
+    create: 'まだ保存されていません。',
+    edit: '下書きを保存済みです。',
     view: '送信済みのため、内容は変更できません。',
 };
 
