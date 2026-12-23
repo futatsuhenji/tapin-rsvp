@@ -9,12 +9,12 @@ import { refresh } from 'next/cache';
 import { z } from 'zod';
 
 import { AttendanceType } from '@/db/enums';
-import { attendances, eventMails, eventSmtpSettings, events, users } from '@/db/schema';
+import { attendances, eventGmailSettings, eventMails, eventSmtpSettings, events, users } from '@/db/schema';
 import { PgErrorCode, getDatabase, isPgError } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { openEventMailSender } from '@/utils/eventMail';
 import { isInvitationSent } from '@/utils/invitation';
-import { describeSendFailure, recordDeliveryResults, sendMails } from '@/utils/mailSender';
+import { describeSendFailure, findSenderProblem, recordDeliveryResults, sendMails } from '@/utils/mailSender';
 import { buildInvitationMail } from '@/utils/mailTemplates';
 
 import type { JSONContent } from '@tiptap/react';
@@ -44,9 +44,12 @@ export type SendSummary = {
     failed: number;
     /** 宛先不明などの恒久的なエラーで届かなかった件数（`failed` の内数） */
     undeliverable: number;
+    /** 送信元に原因がある場合の、原因と対処（なければ `null`） */
+    senderProblem: string | null;
 };
 
 export type SmtpSetting = {
+    /** 送信元として使用しているか（`false` でも、保存した値が残っていることがある） */
     enabled: boolean;
     host?: string;
     port?: number;
@@ -78,7 +81,7 @@ const smtpSchema = z.object({
     user: z.string().trim().min(1).optional(),
     password: z.string().trim().min(1).optional(),
     fromName: z.string().trim().max(255).optional(),
-    fromEmail: z.email().optional(),
+    fromEmail: z.union([z.literal(''), z.email()]).optional(),
 });
 
 
@@ -271,14 +274,16 @@ export async function sendInvitation(
     const undeliverable = await recordDeliveryResults(eventId, result);
     refresh();
 
+    const errors = result.failed.map(({ error }) => error);
     const summary: SendSummary = {
         total: jobs.length,
         sent: result.sent.length,
         failed: result.failed.length,
         undeliverable,
+        senderProblem: findSenderProblem(errors),
     };
     if (summary.total > 0 && summary.sent === 0) {
-        return failure(describeSendFailure(result.failed.map(({ error }) => error), 'メールの送信に失敗しました'));
+        return failure(describeSendFailure(errors, 'メールの送信に失敗しました'));
     }
     return success(summary);
 }
@@ -303,22 +308,25 @@ export async function getSmtpSetting(groupId: string, eventId: string): Promise<
             password: eventSmtpSettings.password,
             fromName: eventSmtpSettings.fromName,
             fromEmail: eventSmtpSettings.fromEmail,
+            isEnabled: eventSmtpSettings.isEnabled,
         })
         .from(eventSmtpSettings)
         .where(eq(eventSmtpSettings.eventId, eventId));
     if (!setting) return { enabled: false, hasPassword: false };
 
-    const { password, ...rest } = setting;
-    return { enabled: true, ...rest, hasPassword: Boolean(password) };
+    const { password, isEnabled, ...rest } = setting;
+    return { enabled: isEnabled, ...rest, hasPassword: Boolean(password) };
 }
 
 
 /**
- * イベントのSMTP設定を保存する。無効にした場合は設定を削除する。
+ * イベントの送信元を、独自のSMTPサーバーまたは既定のサーバーにする。
+ *
+ * 無効にした場合は既定のサーバーから送信する。保存済みのSMTP設定は、また使えるように残す。
  *
  * @param groupId - グループID
  * @param eventId - イベントID
- * @param input - SMTP設定（パスワード等を省略した場合は既存の値を用いる）
+ * @param input - SMTP設定（パスワード等を省略した場合は既存の値を用いる。差出人は空文字列で消去する）
  */
 export async function saveSmtpSetting(groupId: string, eventId: string, input: SmtpSettingInput): Promise<ActionResult> {
     await requireEventManager(groupId, eventId);
@@ -329,7 +337,10 @@ export async function saveSmtpSetting(groupId: string, eventId: string, input: S
     const database = await getDatabase();
     const result = await database.transaction(async (tx): Promise<ActionResult> => {
         if (!payload.enabled) {
-            await tx.delete(eventSmtpSettings).where(eq(eventSmtpSettings.eventId, eventId));
+            await tx.update(eventSmtpSettings)
+                .set({ isEnabled: false })
+                .where(eq(eventSmtpSettings.eventId, eventId));
+            await tx.delete(eventGmailSettings).where(eq(eventGmailSettings.eventId, eventId));
             return success();
         }
 
@@ -348,14 +359,31 @@ export async function saveSmtpSetting(groupId: string, eventId: string, input: S
         }
 
         await tx.insert(eventSmtpSettings)
-            .values({ eventId, host, port, secure, user, password, fromName, fromEmail })
+            .values({ eventId, host, port, secure, user, password, fromName, fromEmail, isEnabled: true })
             .onConflictDoUpdate({
                 target: eventSmtpSettings.eventId,
-                set: { host, port, secure, user, password, fromName, fromEmail },
+                set: { host, port, secure, user, password, fromName, fromEmail, isEnabled: true },
             }); // TODO: パスワードの暗号化
+        // Gmailの設定が残っていると、そちらが優先される
+        await tx.delete(eventGmailSettings).where(eq(eventGmailSettings.eventId, eventId));
 
         return success();
     });
     if (result.ok) refresh();
     return result;
+}
+
+
+/**
+ * 保存したSMTP設定（パスワードを含む）を削除する。使用中だった場合は、既定のサーバーから送信する。
+ *
+ * @param groupId - グループID
+ * @param eventId - イベントID
+ */
+export async function deleteSmtpSetting(groupId: string, eventId: string): Promise<ActionResult> {
+    await requireEventManager(groupId, eventId);
+    const database = await getDatabase();
+    await database.delete(eventSmtpSettings).where(eq(eventSmtpSettings.eventId, eventId));
+    refresh();
+    return success();
 }

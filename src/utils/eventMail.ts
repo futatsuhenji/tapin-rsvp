@@ -3,7 +3,7 @@
 
 import 'server-only';
 
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 import { eventSmtpSettings } from '@/db/schema';
 import { getDefaultMailFrom, getMailTransporter } from '@/lib/nodemailer';
@@ -66,7 +66,7 @@ export async function getEventMailSender(
             fromEmail: eventSmtpSettings.fromEmail,
         })
         .from(eventSmtpSettings)
-        .where(eq(eventSmtpSettings.eventId, eventId));
+        .where(and(eq(eventSmtpSettings.eventId, eventId), eq(eventSmtpSettings.isEnabled, true)));
 
     if (!smtpSetting) {
         return {
