@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 import { attendances, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
-import { buildAttendanceRespondPath } from '@/utils/attendance';
+import { buildAttendanceRespondPath, buildSurveyPath } from '@/utils/attendance';
 import { ATTENDANCE_TOKEN_COOKIE, ATTENDANCE_TOKEN_TTL_SECONDS, issueAttendanceToken } from '@/utils/auth';
 
 import type { NextRequest } from 'next/server';
@@ -16,7 +16,7 @@ import type { NextRequest } from 'next/server';
 /**
  * 認証後のリダイレクト先を決定する。
  *
- * オープンリダイレクトを防ぐため、トークンの対象イベントに関するページ（出欠の登録・イベントページ）のみを許可し、
+ * オープンリダイレクトを防ぐため、トークンの対象イベントに関するページ（出欠の登録・イベントページ・アンケート）のみを許可し、
  * それ以外はイベントページとする。
  *
  * @param redirectUrl - 指定されたリダイレクト先
@@ -31,7 +31,11 @@ function resolveRedirectPath(redirectUrl: string | undefined, groupId: string, e
         buildAttendanceRespondPath({ groupId, eventId, action: 'attend' }),
         buildAttendanceRespondPath({ groupId, eventId, action: 'absence' }),
     ];
-    return redirectUrl && allowed.includes(redirectUrl) ? redirectUrl : eventPage;
+    if (redirectUrl && allowed.includes(redirectUrl)) return redirectUrl;
+
+    const surveyId = redirectUrl?.split('/').at(-1) ?? '';
+    const surveyPath = buildSurveyPath({ groupId, eventId, surveyId });
+    return /^[a-z0-9]+$/.test(surveyId) && redirectUrl === surveyPath ? surveyPath : eventPage;
 }
 
 
@@ -55,7 +59,7 @@ export async function GET(request: NextRequest) {
         .where(eq(attendances.secret, token));
     if (!attendance) return NextResponse.json({ message: 'Invalid or expired link' }, { status: 404 });
 
-    // イベント情報の表示と出欠登録にのみ使用できるトークンを発行する（ログインセッションとは別に管理する）
+    // イベント情報の表示と、出欠・アンケートの回答にのみ使用できるトークンを発行する（ログインセッションとは別に管理する）
     const [attendanceToken] = await issueAttendanceToken({
         user: attendance.user,
         eventId: attendance.eventId,

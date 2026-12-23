@@ -19,7 +19,7 @@ import { formatDateTime } from '@/utils/dateTime';
 import { buildLoginPath } from '@/utils/loginPath';
 
 import type { AttendanceType } from '@/db/enums';
-import type { FormEvent } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 
 export type AttendanceStatus = AttendanceType;
 
@@ -66,6 +66,7 @@ export default function EventParticipantPage({
     onAttendanceSave,
     showReceptionCode,
     timetable,
+    surveySection,
 }: {
     groupId: string;
     eventId: string;
@@ -74,7 +75,9 @@ export default function EventParticipantPage({
     initialManageInfo: ManageInfo;
     showReceptionCode: boolean;
     /** 当日のタイムテーブル */
-    timetable: React.ReactNode;
+    timetable: ReactNode;
+    /** 回答できるアンケートの案内（サーバーで描画したもの） */
+    surveySection?: ReactNode;
     onAttendanceSave: (groupId: string, eventId: string, status: AttendanceStatus, comment: string) => Promise<AttendancePayload | null>;
 }) {
     const [event] = useState<EventPayload>(initialEvent);
@@ -267,6 +270,8 @@ export default function EventParticipantPage({
                             </ButtonLink>
                         </Card>
                     )}
+
+                    {surveySection}
 
                     {event.allowVisitorListSharing && showReceptionCode && attendance && (
                         <Card as="section">
