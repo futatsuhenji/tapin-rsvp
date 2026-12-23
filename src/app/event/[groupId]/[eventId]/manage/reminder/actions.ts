@@ -4,14 +4,15 @@
 'use server';
 
 import { and, asc, eq } from 'drizzle-orm';
+import { refresh } from 'next/cache';
 import { z } from 'zod';
 
-import { AttendanceType } from '@/db/enums';
-import { attendances, events, users } from '@/db/schema';
+import { ReminderScheduleStatus } from '@/db/enums';
+import { events, reminderSchedules } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
-import { getEventMailSender } from '@/utils/eventMail';
-import { buildReminderMail } from '@/utils/mailTemplates';
+import { findReminderEvent, findReminderTargets, getUnavailableReason, sendReminderMails } from '@/utils/reminder';
+import { getReminderDueAt, REMINDER_OFFSETS } from '@/utils/reminderTiming';
 
 import type { ActionResult } from '@/utils/action';
 
@@ -31,54 +32,39 @@ export type ReminderResult = {
     failed: number;
 };
 
-const dateTimeFormat = new Intl.DateTimeFormat('ja-JP', {
-    timeZone: 'Asia/Tokyo',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    weekday: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-});
+/** 自動リマインド */
+export type ReminderScheduleItem = {
+    id: string;
+    /** 回答期限の何分前に送信するか（日時を直接指定した場合は `null`） */
+    offsetMinutes: number | null;
+    /** 送信予定の日時（送信処理の開始後は、開始した日時） */
+    sendsAt: string | null;
+    message: string | null;
+    status: ReminderScheduleStatus;
+    sentCount: number;
+    failedCount: number;
+    reason: string | null;
+};
 
-function formatDateTime(value: Date | null): string | null {
-    return value ? dateTimeFormat.format(value) : null;
-}
+/** 自動リマインドの送信時期 */
+export type ReminderTiming =
+    | { type: 'beforeDeadline'; offsetMinutes: number }
+    | { type: 'dateTime'; scheduledAt: string };
 
+const MESSAGE_ERROR = 'メッセージは2000文字以内で入力してください';
 
-/**
- * リマインドの対象（招待メールを送信済みで、まだ回答していない参加者）を取得する。
- *
- * 招待メールが未送信の参加者（`attendance` が `null`）は対象外とする。
- *
- * @param eventId - イベントID
- * @returns リマインドの対象
- */
-async function findReminderTargets(eventId: string) {
-    const database = await getDatabase();
-    return database
-        .select({
-            secret: attendances.secret,
-            user: { email: users.email, name: users.name },
-        })
-        .from(attendances)
-        .innerJoin(users, eq(users.id, attendances.userId))
-        .where(and(eq(attendances.eventId, eventId), eq(attendances.attendance, AttendanceType.UNANSWERED)))
-        .orderBy(asc(attendances.createdAt));
-}
+/** 1つのイベントに登録できる、送信待ちの自動リマインドの数 */
+const MAX_PENDING_SCHEDULES = 10;
 
+const messageSchema = z.string().trim().max(2000).optional();
 
-/**
- * イベントの状態から、リマインドを送信できない理由を返す。
- *
- * @param event - イベント
- * @returns 送信できない理由（送信できる場合は `null`）
- */
-function getUnavailableReason(event: { registrationEndsAt: Date | null; eventMail: unknown }): string | null {
-    if (!event.eventMail) return '招待メールが作成されていません';
-    if (event.registrationEndsAt && event.registrationEndsAt < new Date()) return '回答期限を過ぎています';
-    return null;
-}
+const timingSchema = z.discriminatedUnion('type', [
+    z.object({
+        type: z.literal('beforeDeadline'),
+        offsetMinutes: z.number().refine((value) => REMINDER_OFFSETS.some(({ minutes }) => minutes === value)),
+    }),
+    z.object({ type: z.literal('dateTime'), scheduledAt: z.iso.datetime() }),
+]);
 
 
 /**
@@ -90,12 +76,7 @@ function getUnavailableReason(event: { registrationEndsAt: Date | null; eventMai
  */
 export async function getReminderStatus(groupId: string, eventId: string): Promise<ReminderStatus> {
     await requireEventManager(groupId, eventId);
-    const database = await getDatabase();
-    const event = await database.query.events.findFirst({
-        where: eq(events.id, eventId),
-        columns: { registrationEndsAt: true },
-        with: { eventMail: { columns: { title: true } } },
-    });
+    const event = await findReminderEvent(eventId);
     if (!event) throw new Error('Event not found');
     const targets = await findReminderTargets(eventId);
     return {
@@ -120,76 +101,137 @@ export async function sendReminder(
     message?: string,
 ): Promise<ActionResult<ReminderResult>> {
     await requireEventManager(groupId, eventId);
-    const parsed = z.string().trim().max(2000).optional().safeParse(message);
-    if (!parsed.success) return failure('メッセージは2000文字以内で入力してください');
+    const parsed = messageSchema.safeParse(message);
+    if (!parsed.success) return failure(MESSAGE_ERROR);
 
-    const database = await getDatabase();
-    const event = await database.query.events.findFirst({
-        where: eq(events.id, eventId),
-        columns: {
-            name: true,
-            place: true,
-            startsAt: true,
-            endsAt: true,
-            registrationEndsAt: true,
-        },
-        with: { eventMail: { columns: { title: true } } },
-    });
+    const event = await findReminderEvent(eventId);
     if (!event) throw new Error('Event not found');
-
     const unavailableReason = getUnavailableReason(event);
-    if (unavailableReason || !event.eventMail) return failure(unavailableReason ?? '招待メールが作成されていません');
+    if (unavailableReason) return failure(unavailableReason);
 
-    const targets = await findReminderTargets(eventId);
-    if (targets.length === 0) return failure('未回答の参加者がいません');
-
-    const origin = process.env.NEXT_PUBLIC_APP_URL!;
-    const schedule = [formatDateTime(event.startsAt), formatDateTime(event.endsAt)].filter(Boolean).join(' 〜 ');
-    const deadline = formatDateTime(event.registrationEndsAt);
-    const subject = `【リマインド】${event.eventMail.title}`;
-    const sender = await getEventMailSender(database, eventId);
-
-    let sent = 0;
-    let failed = 0;
-    try {
-        for (const target of targets) {
-            const body = buildReminderMail({
-                origin,
-                groupId,
-                eventId,
-                token: target.secret,
-                userName: target.user.name,
-                eventName: event.name,
-                schedule,
-                place: event.place,
-                deadline,
-                message: parsed.data || undefined,
-            });
-
-            try {
-                await sender.transporter.sendMail({
-                    from: sender.from,
-                    to: target.user.email,
-                    subject,
-                    ...body,
-                });
-                sent += 1;
-            } catch (e) {
-                console.error(`Failed to send reminder to ${target.user.email}:`, e);
-                failed += 1;
-            }
-        }
-    } finally {
-        sender.close();
-    }
-
+    const { total, sent, failed } = await sendReminderMails(event, parsed.data || undefined);
+    if (total === 0) return failure('未回答の参加者がいません');
     if (sent === 0) return failure('リマインドの送信に失敗しました');
     return success({
         message: failed > 0
             ? `${sent}名にリマインドを送信しました（${failed}件は送信に失敗しました）`
             : `${sent}名にリマインドを送信しました`,
-        total: targets.length,
+        total,
         sent,
         failed,
     });
+}
+
+
+/**
+ * 自動リマインドの一覧を、送信日時の順に取得する。
+ *
+ * @param groupId - グループID
+ * @param eventId - イベントID
+ * @returns 自動リマインドの一覧
+ */
+export async function getReminderSchedules(groupId: string, eventId: string): Promise<ReminderScheduleItem[]> {
+    await requireEventManager(groupId, eventId);
+    const database = await getDatabase();
+    const schedules = await database
+        .select({ schedule: reminderSchedules, registrationEndsAt: events.registrationEndsAt })
+        .from(reminderSchedules)
+        .innerJoin(events, eq(events.id, reminderSchedules.eventId))
+        .where(eq(reminderSchedules.eventId, eventId))
+        .orderBy(asc(reminderSchedules.createdAt));
+
+    return schedules
+        .map(({ schedule, registrationEndsAt }) => ({
+            id: schedule.id,
+            offsetMinutes: schedule.offsetMinutes,
+            sendsAt: (schedule.startedAt ?? getReminderDueAt(schedule, registrationEndsAt))?.toISOString() ?? null,
+            message: schedule.message,
+            status: schedule.status,
+            sentCount: schedule.sentCount,
+            failedCount: schedule.failedCount,
+            reason: schedule.reason,
+        }))
+        .toSorted((a, b) => (a.sendsAt ?? '').localeCompare(b.sendsAt ?? ''));
+}
+
+
+/**
+ * 自動リマインドを登録する。
+ *
+ * @param groupId - グループID
+ * @param eventId - イベントID
+ * @param timing - 送信時期
+ * @param message - 本文に追記するメッセージ
+ */
+export async function createReminderSchedule(
+    groupId: string,
+    eventId: string,
+    timing: ReminderTiming,
+    message?: string,
+): Promise<ActionResult> {
+    await requireEventManager(groupId, eventId);
+    const parsedMessage = messageSchema.safeParse(message);
+    if (!parsedMessage.success) return failure(MESSAGE_ERROR);
+    const parsedTiming = timingSchema.safeParse(timing);
+    if (!parsedTiming.success) return failure('送信時期を正しく指定してください');
+
+    const event = await findReminderEvent(eventId);
+    if (!event) throw new Error('Event not found');
+
+    const schedule = parsedTiming.data.type === 'beforeDeadline'
+        ? { offsetMinutes: parsedTiming.data.offsetMinutes, scheduledAt: null }
+        : { offsetMinutes: null, scheduledAt: new Date(parsedTiming.data.scheduledAt) };
+    const dueAt = getReminderDueAt(schedule, event.registrationEndsAt);
+    if (!dueAt) return failure('回答期限が設定されていません');
+    if (dueAt <= new Date()) return failure('送信時期がすでに過ぎています');
+    if (event.registrationEndsAt && dueAt >= event.registrationEndsAt) {
+        return failure('回答期限より前の日時を指定してください');
+    }
+    if (event.startsAt && dueAt >= event.startsAt) return failure('イベントの開始より前の日時を指定してください');
+
+    const database = await getDatabase();
+    const pending = await database
+        .select({ offsetMinutes: reminderSchedules.offsetMinutes, scheduledAt: reminderSchedules.scheduledAt })
+        .from(reminderSchedules)
+        .where(and(
+            eq(reminderSchedules.eventId, eventId),
+            eq(reminderSchedules.status, ReminderScheduleStatus.PENDING),
+        ));
+    if (pending.length >= MAX_PENDING_SCHEDULES) {
+        return failure(`登録できる自動リマインドは${MAX_PENDING_SCHEDULES}件までです`);
+    }
+    if (pending.some((other) => getReminderDueAt(other, event.registrationEndsAt)?.getTime() === dueAt.getTime())) {
+        return failure('同じ日時の自動リマインドがすでに登録されています');
+    }
+
+    await database.insert(reminderSchedules).values({ eventId, ...schedule, message: parsedMessage.data || null });
+    refresh();
+    return success();
+}
+
+
+/**
+ * 送信待ちの自動リマインドを取り消す。
+ *
+ * @param groupId - グループID
+ * @param eventId - イベントID
+ * @param scheduleId - 自動リマインドのID
+ */
+export async function cancelReminderSchedule(
+    groupId: string,
+    eventId: string,
+    scheduleId: string,
+): Promise<ActionResult> {
+    await requireEventManager(groupId, eventId);
+    const database = await getDatabase();
+    const deleted = await database.delete(reminderSchedules)
+        .where(and(
+            eq(reminderSchedules.id, scheduleId),
+            eq(reminderSchedules.eventId, eventId),
+            eq(reminderSchedules.status, ReminderScheduleStatus.PENDING),
+        ))
+        .returning({ id: reminderSchedules.id });
+    refresh();
+    if (deleted.length === 0) return failure('すでに送信が始まっているか、取り消されています');
+    return success();
 }

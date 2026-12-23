@@ -11,4 +11,8 @@ export async function register(): Promise<void> {
     const { getDatabase } = await import('@/lib/database');
     const { migrateDatabase } = await import('@/db/migrate');
     await migrateDatabase(await getDatabase());
+
+    // 自動リマインドの送信を開始する
+    const { startReminderScheduler } = await import('@/utils/reminderScheduler');
+    startReminderScheduler();
 }
