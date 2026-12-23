@@ -11,7 +11,7 @@ import tsdoc from 'eslint-plugin-tsdoc';
 import unicorn from 'eslint-plugin-unicorn';
 
 export default defineConfig([
-    globalIgnores(['drizzle/**']),
+    globalIgnores(['drizzle/**', 'src/generated/*.mjs']),
     js.configs.recommended,
     sonarjs.configs.recommended,
     unicorn.configs.recommended,
