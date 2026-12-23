@@ -6,6 +6,7 @@ import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
 
 import EventTimetable from './_components/eventTimetable';
+import ScheduleSection from './_components/scheduleSection';
 import SurveySection from './_components/surveySection';
 import EventParticipantPage from './client';
 import type { AttendancePayload, AttendanceStatus, EventPayload, ManageInfo } from './client';
@@ -17,6 +18,7 @@ import { recordAttendanceHistory } from '@/utils/attendanceHistory';
 import { getAttendanceTokenFromCookieStore, getJwtFromCookieStore } from '@/utils/auth';
 import { buildLoginPath } from '@/utils/loginPath';
 import { sendAttendanceConfirmationMail } from '@/utils/mail';
+import { findSchedule, getScheduleStatus } from '@/utils/schedule';
 
 /**
  * リクエストを行ったユーザーを特定する。
@@ -152,6 +154,7 @@ export default async function EventParticipantRoute({
 
     const requester = await resolveRequester(eventId);
     let initialAttendance: AttendancePayload | null = null;
+    let isInvited = false;
     let isManager = false;
     if (requester) {
         const [attendance] = await database
@@ -163,6 +166,7 @@ export default async function EventParticipantRoute({
             .from(attendances)
             .where(and(eq(attendances.eventId, eventId), eq(attendances.userId, requester.userId)));
         if (attendance) {
+            isInvited = attendance.attendance !== null;
             initialAttendance = {
                 status: attendance.attendance ?? AttendanceType.UNANSWERED,
                 comment: attendance.comment,
@@ -195,6 +199,13 @@ export default async function EventParticipantRoute({
     };
     const initialManageInfo: ManageInfo = { isManager };
 
+    // 公開済みで、日程が確定していない日程調整
+    const scheduleSurvey = initialAttendance && await findSchedule(database, eventId);
+    const scheduleStatus = scheduleSurvey && getScheduleStatus(scheduleSurvey);
+    const isScheduling = scheduleStatus === 'open' || scheduleStatus === 'closed';
+    // 日時が未定の間は、招待メールが届いていない参加者に出欠を尋ねない
+    const isAttendancePending = isScheduling && !event.startsAt && !isInvited;
+
     return (
         <EventParticipantPage
             groupId={groupId}
@@ -205,6 +216,16 @@ export default async function EventParticipantRoute({
             onAttendanceSave={saveAttendance}
             showReceptionCode={requester !== null && !requester.scoped}
             timetable={<EventTimetable eventId={eventId} period={initialEvent} />}
+            isAttendancePending={isAttendancePending}
+            scheduleSection={requester && scheduleSurvey && isScheduling && (
+                <ScheduleSection
+                    groupId={groupId}
+                    eventId={eventId}
+                    userId={requester.userId}
+                    scheduleSurvey={scheduleSurvey}
+                    beforeAttendance={isAttendancePending}
+                />
+            )}
             surveySection={requester && initialAttendance && (
                 <SurveySection groupId={groupId} eventId={eventId} userId={requester.userId} />
             )}
