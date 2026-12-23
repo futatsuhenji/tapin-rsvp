@@ -162,6 +162,22 @@ export const eventAdministrators = pgTable('event_administrators', {
 ]);
 
 
+/** イベント当日のタイムテーブルの項目 */
+export const eventTimetableItems = pgTable('event_timetable_items', {
+    id: cuidId(),
+    eventId: text('event_id').notNull(),
+    startsAt: timestamptz('starts_at').notNull(),
+    endsAt: timestamptz('ends_at'),
+    title: text('title').notNull(),
+    place: text('place'),
+    description: text('description'),
+    ...timestamps(),
+}, (t) => [
+    index('event_timetable_items_event_id_starts_at_idx').on(t.eventId, t.startsAt),
+    fk({ name: 'event_timetable_items_event_id_fkey', columns: [t.eventId], foreignColumns: [events.id] }),
+]);
+
+
 /** イベント招待メール */
 export const eventMails = pgTable('event_mails', {
     eventId: text('event_id').primaryKey(),
@@ -400,6 +416,7 @@ export const eventsRelations = relations(events, ({ one, many }) => ({
     group: one(eventGroups, { fields: [events.groupId], references: [eventGroups.id] }),
     owner: one(users, { fields: [events.ownerId], references: [users.id], relationName: 'EventOwner' }),
     administrators: many(eventAdministrators),
+    timetableItems: many(eventTimetableItems),
     surveys: many(surveys),
     attendances: many(attendances),
     receptions: many(receptions),
@@ -414,6 +431,10 @@ export const eventsRelations = relations(events, ({ one, many }) => ({
 export const eventAdministratorsRelations = relations(eventAdministrators, ({ one }) => ({
     event: one(events, { fields: [eventAdministrators.eventId], references: [events.id] }),
     user: one(users, { fields: [eventAdministrators.userId], references: [users.id] }),
+}));
+
+export const eventTimetableItemsRelations = relations(eventTimetableItems, ({ one }) => ({
+    event: one(events, { fields: [eventTimetableItems.eventId], references: [events.id] }),
 }));
 
 export const eventMailsRelations = relations(eventMails, ({ one }) => ({
