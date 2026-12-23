@@ -51,3 +51,21 @@ pnpm dev
 ```sh
 docker compose up --build
 ```
+
+### Gmail連携（任意）
+
+管理者が自分のGmailを連携し、イベントのメールをそのアドレスから送信できます。設定しない場合、この機能は無効になります。
+
+1. Google CloudでGmail APIを有効にし、OAuthクライアント（ウェブアプリケーション）を作成
+    - 承認済みのリダイレクトURI: `<NEXT_PUBLIC_APP_URL>/api/auth/google/callback`
+    - スコープ: `openid`・`email`・`https://www.googleapis.com/auth/gmail.send`
+2. `.secrets/google_client_secret` と `.secrets/encryption_key` を作成（`.secrets/*.sample` を参照）
+3. `.env` に次の値を設定
+```sh
+GOOGLE_CLIENT_ID="（クライアントID）"
+GOOGLE_CLIENT_SECRET_FILE=".secrets/google_client_secret"
+ENCRYPTION_KEY_FILE=".secrets/encryption_key"
+```
+
+暗号鍵を変更すると、連携済みのGmailはすべて連携し直す必要があります。  
+OAuth同意画面の公開ステータスが「テスト」の間は、連携が7日で失効します。
