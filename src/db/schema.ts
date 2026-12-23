@@ -20,7 +20,7 @@ import {
     uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
-import { AttendanceType, ReminderScheduleStatus, SurveyType } from './enums';
+import { AdministratorRole, AttendanceType, ReminderScheduleStatus, SurveyType } from './enums';
 
 
 // 制約・インデックス名は、Prismaで作成した既存のデータベースと一致させている。
@@ -72,6 +72,12 @@ export const reminderScheduleStatus = pgEnum(
     Object.values(ReminderScheduleStatus) as [ReminderScheduleStatus, ...ReminderScheduleStatus[]],
 );
 
+/** イベント・グループの管理者の役割 */
+export const administratorRole = pgEnum(
+    'ADMINISTRATOR_ROLE',
+    Object.values(AdministratorRole) as [AdministratorRole, ...AdministratorRole[]],
+);
+
 
 /** ユーザー */
 export const users = pgTable('users', {
@@ -121,6 +127,7 @@ export const eventGroups = pgTable('event_groups', {
 export const eventGroupAdministrators = pgTable('event_group_administrators', {
     groupId: text('group_id').notNull(),
     userId: text('user_id').notNull(),
+    role: administratorRole('role').notNull().default(AdministratorRole.ADMINISTRATOR),
     ...timestamps(),
 }, (t) => [
     primaryKey({ name: 'event_group_administrators_pkey', columns: [t.groupId, t.userId] }),
@@ -154,6 +161,7 @@ export const events = pgTable('events', {
 export const eventAdministrators = pgTable('event_administrators', {
     eventId: text('event_id').notNull(),
     userId: text('user_id').notNull(),
+    role: administratorRole('role').notNull().default(AdministratorRole.ADMINISTRATOR),
     ...timestamps(),
 }, (t) => [
     primaryKey({ name: 'event_administrators_pkey', columns: [t.eventId, t.userId] }),
