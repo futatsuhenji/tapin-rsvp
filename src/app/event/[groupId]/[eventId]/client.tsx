@@ -7,6 +7,7 @@
 import Image from 'next/image';
 import { useMemo, useState } from 'react';
 
+import WalletButtons from './_components/walletButtons';
 import Breadcrumbs from '@/components/breadcrumbs';
 import { Page } from '@/components/page';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -20,6 +21,7 @@ import { buildLoginPath } from '@/utils/loginPath';
 
 import type { AttendanceType } from '@/db/enums';
 import type { FormEvent, ReactNode } from 'react';
+import type { AvailableWallets } from './_components/walletButtons';
 
 export type AttendanceStatus = AttendanceType;
 
@@ -69,6 +71,7 @@ export default function EventParticipantPage({
     isAttendancePending,
     scheduleSection,
     surveySection,
+    wallets,
 }: {
     groupId: string;
     eventId: string;
@@ -84,6 +87,7 @@ export default function EventParticipantPage({
     scheduleSection?: ReactNode;
     /** 回答できるアンケートの案内（サーバーで描画したもの） */
     surveySection?: ReactNode;
+    wallets: AvailableWallets;
     onAttendanceSave: (groupId: string, eventId: string, status: AttendanceStatus, comment: string) => Promise<AttendancePayload | null>;
 }) {
     const [event] = useState<EventPayload>(initialEvent);
@@ -314,6 +318,7 @@ export default function EventParticipantPage({
                             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                                 当日の受付で、このQRコードを見せてください。
                             </p>
+                            <WalletButtons groupId={groupId} eventId={eventId} wallets={wallets} />
                         </div>
                     </Card>
                 )}
