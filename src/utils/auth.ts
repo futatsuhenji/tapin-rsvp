@@ -334,7 +334,7 @@ export const ATTENDANCE_TOKEN_TTL_SECONDS = 60 * 60 * 24;
 /**
  * 出欠登録用トークンのペイロード。
  *
- * メール内の認証URLから発行され、特定のイベントの情報表示と出欠登録にのみ使用できる。
+ * メール内の認証URLから発行され、特定のイベントの情報表示と、出欠・アンケートの回答にのみ使用できる。
  * 共有名簿や管理機能などには使用できない。
  */
 type AttendanceTokenPayload = JWTPayload & {
