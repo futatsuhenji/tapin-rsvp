@@ -5,6 +5,7 @@ import type { Metadata, Viewport } from 'next';
 import { BIZ_UDPGothic } from 'next/font/google';
 import { cookies } from 'next/headers';
 
+import SiteFooter from '@/components/siteFooter';
 import SiteHeader from '@/components/siteHeader';
 import { THEME_COOKIE, parseTheme } from '@/utils/theme';
 
@@ -56,9 +57,11 @@ export default async function RootLayout({
     const theme = await getTheme();
     return (
         <html lang="ja" className={bodyFont.variable} data-theme={theme === 'system' ? undefined : theme}>
-            <body className="font-sans antialiased">
+            <body className="flex min-h-dvh flex-col font-sans antialiased">
                 <SiteHeader />
-                {children}
+                {/* 内容が少ないページでも、フッターを画面の下端に置く */}
+                <div className="flex-1">{children}</div>
+                <SiteFooter />
             </body>
         </html>
     );
