@@ -7,6 +7,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import { refresh } from 'next/cache';
 import { z } from 'zod';
 
+import { AdministratorRole } from '@/db/enums';
 import { attendances, eventAdministrators, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
@@ -18,7 +19,8 @@ export type Administrator = {
     id: string;
     name: string;
     email: string;
-    role: 'owner' | 'admin';
+    isOwner: boolean;
+    role: AdministratorRole;
     addedAt: string | null;
 };
 
@@ -41,6 +43,7 @@ export async function getAdministrators(groupId: string, eventId: string): Promi
     if (!owner) throw new Error('Event not found');
     const admins = await database
         .select({
+            role: eventAdministrators.role,
             createdAt: eventAdministrators.createdAt,
             user: { id: users.id, name: users.name, email: users.email },
         })
@@ -50,11 +53,12 @@ export async function getAdministrators(groupId: string, eventId: string): Promi
         .orderBy(asc(eventAdministrators.createdAt));
 
     return [
-        { ...owner, role: 'owner', addedAt: null },
+        { ...owner, isOwner: true, role: AdministratorRole.ADMINISTRATOR, addedAt: null },
         // イベントの作成時にオーナーも管理者として登録されるため、重複を除く
         ...admins.filter((admin) => admin.user.id !== owner.id).map((admin) => ({
             ...admin.user,
-            role: 'admin' as const,
+            isOwner: false,
+            role: admin.role,
             addedAt: admin.createdAt.toISOString(),
         })),
     ];
@@ -67,11 +71,19 @@ export async function getAdministrators(groupId: string, eventId: string): Promi
  * @param groupId - グループID
  * @param eventId - イベントID
  * @param email - 追加するユーザーのメールアドレス
+ * @param role - 役割
  */
-export async function addAdministrator(groupId: string, eventId: string, email: string): Promise<ActionResult> {
+export async function addAdministrator(
+    groupId: string,
+    eventId: string,
+    email: string,
+    role: AdministratorRole,
+): Promise<ActionResult> {
     await requireEventManager(groupId, eventId);
     const parsedEmail = z.email().safeParse(email.trim());
     if (!parsedEmail.success) return failure('メールアドレスが正しくありません。');
+    const parsedRole = z.enum(AdministratorRole).safeParse(role);
+    if (!parsedRole.success) return failure('役割が正しくありません。');
 
     const database = await getDatabase();
     const result = await database.transaction(async (tx): Promise<ActionResult> => {
@@ -88,7 +100,7 @@ export async function addAdministrator(groupId: string, eventId: string, email: 
             .where(and(eq(eventAdministrators.eventId, eventId), eq(eventAdministrators.userId, user.id)));
         if (exists) return failure('このユーザーはすでに管理者です。');
 
-        await tx.insert(eventAdministrators).values({ eventId, userId: user.id });
+        await tx.insert(eventAdministrators).values({ eventId, userId: user.id, role: parsedRole.data });
 
         // 管理者を attendance に登録
         await tx.insert(attendances).values({ eventId, userId: user.id }).onConflictDoNothing();
@@ -97,6 +109,39 @@ export async function addAdministrator(groupId: string, eventId: string, email: 
     });
     if (result.ok) refresh();
     return result;
+}
+
+
+/**
+ * イベントの管理者の役割を変更する。
+ *
+ * @param groupId - グループID
+ * @param eventId - イベントID
+ * @param userId - 変更するユーザーのID
+ * @param role - 新しい役割
+ */
+export async function updateAdministratorRole(
+    groupId: string,
+    eventId: string,
+    userId: string,
+    role: AdministratorRole,
+): Promise<ActionResult> {
+    await requireEventManager(groupId, eventId);
+    const parsedRole = z.enum(AdministratorRole).safeParse(role);
+    if (!parsedRole.success) return failure('役割が正しくありません。');
+
+    const database = await getDatabase();
+    const [event] = await database.select({ ownerId: events.ownerId }).from(events).where(eq(events.id, eventId));
+    if (!event) throw new Error('Event not found');
+    if (userId === event.ownerId) return failure('オーナーの役割は変更できません。');
+
+    const updated = await database.update(eventAdministrators)
+        .set({ role: parsedRole.data })
+        .where(and(eq(eventAdministrators.eventId, eventId), eq(eventAdministrators.userId, userId)))
+        .returning({ userId: eventAdministrators.userId });
+    if (updated.length === 0) return failure('管理者が見つかりません。');
+    refresh();
+    return success();
 }
 
 

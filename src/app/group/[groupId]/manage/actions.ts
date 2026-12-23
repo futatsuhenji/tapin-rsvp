@@ -8,16 +8,21 @@ import { notFound } from 'next/navigation';
 import { z } from 'zod';
 
 import { requireGroupManager } from './authorization';
+import { AdministratorRole } from '@/db/enums';
 import { attendances, eventAdministrators, eventGroupAdministrators, eventGroups, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
+import { failure, success } from '@/utils/action';
 import { parseDateTimeInputValue } from '@/utils/dateTime';
+
+import type { ActionResult } from '@/utils/action';
 
 
 export type Administrator = {
     id: string;
     name: string;
     email: string;
-    role: 'owner' | 'admin';
+    isOwner: boolean;
+    role: AdministratorRole;
     addedAt: string | null;
 };
 
@@ -44,10 +49,16 @@ export async function updateGroup(groupId: string, name: string, description: st
         .where(eq(eventGroups.id, groupId));
 }
 
-export async function addAdministrator(groupId: string, email: string): Promise<Administrator> {
+export async function addAdministrator(
+    groupId: string,
+    email: string,
+    role: AdministratorRole,
+): Promise<Administrator> {
     await requireGroupManager(groupId);
     const parsedEmail = z.email().safeParse(email.trim());
     if (!parsedEmail.success) throw new Error('メールアドレスが正しくありません');
+    const parsedRole = z.enum(AdministratorRole).safeParse(role);
+    if (!parsedRole.success) throw new Error('役割が正しくありません');
 
     const database = await getDatabase();
     const [group] = await database.select({ ownerId: eventGroups.ownerId }).from(eventGroups).where(eq(eventGroups.id, groupId));
@@ -66,15 +77,34 @@ export async function addAdministrator(groupId: string, email: string): Promise<
     if (existing) throw new Error('このユーザーはすでに管理者です');
 
     const [created] = await database.insert(eventGroupAdministrators)
-        .values({ groupId, userId: user.id })
+        .values({ groupId, userId: user.id, role: parsedRole.data })
         .returning({ createdAt: eventGroupAdministrators.createdAt });
     return {
         id: user.id,
         name: user.name,
         email: user.email,
-        role: 'admin',
+        isOwner: false,
+        role: parsedRole.data,
         addedAt: created.createdAt.toISOString(),
     };
+}
+
+export async function updateAdministratorRole(
+    groupId: string,
+    userId: string,
+    role: AdministratorRole,
+): Promise<ActionResult> {
+    const { ownerId } = await requireGroupManager(groupId);
+    const parsedRole = z.enum(AdministratorRole).safeParse(role);
+    if (!parsedRole.success) return failure('役割が正しくありません');
+    if (userId === ownerId) return failure('オーナーの役割は変更できません');
+
+    const database = await getDatabase();
+    const updated = await database.update(eventGroupAdministrators)
+        .set({ role: parsedRole.data })
+        .where(and(eq(eventGroupAdministrators.groupId, groupId), eq(eventGroupAdministrators.userId, userId)))
+        .returning({ userId: eventGroupAdministrators.userId });
+    return updated.length > 0 ? success() : failure('管理者が見つかりません');
 }
 
 export async function removeAdministrator(groupId: string, userId: string): Promise<void> {
