@@ -86,3 +86,18 @@ export const buildSurveyPath = ({ groupId, eventId, surveyId }: {
     eventId: string;
     surveyId: string;
 }): string => `/event/${[groupId, eventId, 'surveys', surveyId].map((part) => encodeURIComponent(part)).join('/')}`;
+
+
+/**
+ * 日程調整の回答ページのパスを生成する。
+ *
+ * 日程調整は1つのイベントに1つまでのため、作り直しても案内メールのリンクが使えるよう、日程調整のIDは含めない。
+ *
+ * @param groupId - イベントグループID
+ * @param eventId - イベントID
+ * @returns パス
+ */
+export const buildSchedulePath = ({ groupId, eventId }: {
+    groupId: string;
+    eventId: string;
+}): string => `/event/${encodeURIComponent(groupId)}/${encodeURIComponent(eventId)}/schedule`;

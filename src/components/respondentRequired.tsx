@@ -19,8 +19,8 @@ export default function RespondentRequired({ authenticated, path }: {
             </h2>
             <p className="mt-2 leading-relaxed">
                 {authenticated
-                    ? '回答できるのは、このイベントの参加者だけです。届いた案内メールのボタンから開くか、招待メールを受け取ったアドレスでログインしているか確認してください。'
-                    : '届いた案内メールのボタンから開くか、招待メールを受け取ったアドレスでログインしてください。'}
+                    ? '回答できるのは、このイベントの参加者だけです。届いた案内メールのボタンから開くか、そのメールを受け取ったアドレスでログインしているか確認してください。'
+                    : '届いた案内メールのボタンから開くか、そのメールを受け取ったアドレスでログインしてください。'}
             </p>
             {!authenticated && (
                 <ButtonLink href={buildLoginPath(path)} variant="primary" className="mt-5">ログイン</ButtonLink>

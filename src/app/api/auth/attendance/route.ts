@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 import { attendances, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
-import { buildAttendanceRespondPath, buildSurveyPath } from '@/utils/attendance';
+import { buildAttendanceRespondPath, buildSchedulePath, buildSurveyPath } from '@/utils/attendance';
 import { ATTENDANCE_TOKEN_COOKIE, ATTENDANCE_TOKEN_TTL_SECONDS, issueAttendanceToken } from '@/utils/auth';
 
 import type { NextRequest } from 'next/server';
@@ -16,7 +16,7 @@ import type { NextRequest } from 'next/server';
 /**
  * 認証後のリダイレクト先を決定する。
  *
- * オープンリダイレクトを防ぐため、トークンの対象イベントに関するページ（出欠の登録・イベントページ・アンケート）のみを許可し、
+ * オープンリダイレクトを防ぐため、トークンの対象イベントに関するページ（出欠の登録・イベントページ・日程調整・アンケート）のみを許可し、
  * それ以外はイベントページとする。
  *
  * @param redirectUrl - 指定されたリダイレクト先
@@ -28,6 +28,7 @@ function resolveRedirectPath(redirectUrl: string | undefined, groupId: string, e
     const eventPage = `/event/${encodeURIComponent(groupId)}/${encodeURIComponent(eventId)}`;
     const allowed = [
         eventPage,
+        buildSchedulePath({ groupId, eventId }),
         buildAttendanceRespondPath({ groupId, eventId, action: 'attend' }),
         buildAttendanceRespondPath({ groupId, eventId, action: 'absence' }),
     ];
