@@ -326,7 +326,7 @@ export async function getSmtpSetting(groupId: string, eventId: string): Promise<
  *
  * @param groupId - グループID
  * @param eventId - イベントID
- * @param input - SMTP設定（パスワード等を省略した場合は既存の値を用いる。差出人は空文字列で消去する）
+ * @param input - SMTP設定（パスワード等を省略した場合は既存の値を用いる。接続先を変える場合、パスワードは省略できない。差出人は空文字列で消去する）
  */
 export async function saveSmtpSetting(groupId: string, eventId: string, input: SmtpSettingInput): Promise<ActionResult> {
     await requireEventManager(groupId, eventId);
@@ -356,6 +356,12 @@ export async function saveSmtpSetting(groupId: string, eventId: string, input: S
 
         if (!host || !port || !user || !password) {
             return failure('ホスト、ポート、ユーザー名、パスワードは必須です');
+        }
+        // パスワードを知らない管理者が、接続先を変えて保存済みのパスワードを読み取れないようにする
+        const isDestinationChanged = existing
+            && (host !== existing.host || port !== existing.port || secure !== existing.secure);
+        if (isDestinationChanged && !payload.password) {
+            return failure('ホスト、ポート、TLSを変更する場合は、パスワードを入力し直してください');
         }
 
         await tx.insert(eventSmtpSettings)

@@ -371,7 +371,7 @@ function SmtpFields({ sender, disabled }: { sender: MailSenderSettings; disabled
             </Field>
             <Field
                 label="パスワード"
-                hint={hasPassword && '空欄のままにすると保存済みのパスワードを保持します。'}
+                hint={hasPassword && '空欄のままにすると保存済みのパスワードを保持します。ホスト、ポート、TLSを変更する場合は、入力し直してください。'}
             >
                 <Input
                     type="password"
