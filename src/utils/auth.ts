@@ -250,7 +250,9 @@ export function sanitizeRedirectPath(value: string | null | undefined, fallback 
     try {
         const base = 'http://localhost';
         const url = new URL(value, base);
-        return url.origin === base ? `${url.pathname}${url.search}${url.hash}` : fallback;
+        // `/.//example.com` のように、正規化すると `//` から始まる（外部サイトを指す）パスも許可しない
+        if (url.origin !== base || url.pathname.startsWith('//')) return fallback;
+        return `${url.pathname}${url.search}${url.hash}`;
     } catch {
         return fallback;
     }
