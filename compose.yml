@@ -35,17 +35,14 @@ services:
     environment:
       NEXT_PUBLIC_APP_URL: http://localhost:3000
       JWT_SECRET_FILE: /run/secrets/jwt_secret
-      SMTP_HOST_FILE: /run/secrets/smtp_host
-      SMTP_PORT_FILE: /run/secrets/smtp_port
-      SMTP_USER_FILE: /run/secrets/smtp_user
+      SMTP_HOST: ${SMTP_HOST:?}
+      SMTP_PORT: ${SMTP_PORT:?}
+      SMTP_USER: ${SMTP_USER:?}
       SMTP_PASSWORD_FILE: /run/secrets/smtp_password
       DATABASE_URL_FILE: /run/secrets/database_url
       VALKEY_URL_FILE: /run/secrets/valkey_url
     secrets:
       - jwt_secret
-      - smtp_host
-      - smtp_port
-      - smtp_user
       - smtp_password
       - database_url
       - valkey_url
@@ -69,12 +66,6 @@ networks:
 secrets:
   jwt_secret:
     file: .secrets/jwt_secret
-  smtp_host:
-    file: .secrets/smtp_host
-  smtp_port:
-    file: .secrets/smtp_port
-  smtp_user:
-    file: .secrets/smtp_user
   smtp_password:
     file: .secrets/smtp_password
   database_url:
