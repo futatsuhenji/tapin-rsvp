@@ -11,6 +11,7 @@ import { attendances, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { openEventMailSender } from '@/utils/eventMail';
+import { getReplyAddresses } from '@/utils/inboundMail';
 import { describeSendFailure } from '@/utils/mailSender';
 import { buildReminderMail } from '@/utils/mailTemplates';
 
@@ -60,7 +61,7 @@ async function findReminderTargets(eventId: string) {
     return database
         .select({
             secret: attendances.secret,
-            user: { email: users.email, name: users.name },
+            user: { id: users.id, email: users.email, name: users.name },
         })
         .from(attendances)
         .innerJoin(users, eq(users.id, attendances.userId))
@@ -148,6 +149,7 @@ export async function sendReminder(
     const schedule = [formatDateTime(event.startsAt), formatDateTime(event.endsAt)].filter(Boolean).join(' 〜 ');
     const deadline = formatDateTime(event.registrationEndsAt);
     const subject = `【リマインド】${event.eventMail.title}`;
+    const replyAddresses = await getReplyAddresses(database, eventId, targets.map(({ user }) => user.id));
     const opened = await openEventMailSender(database, eventId);
     if (!opened.ok) return opened;
     const sender = opened.data;
@@ -173,6 +175,7 @@ export async function sendReminder(
                 await sender.transporter.sendMail({
                     from: sender.from,
                     to: target.user.email,
+                    replyTo: replyAddresses.get(target.user.id),
                     subject,
                     ...body,
                 });

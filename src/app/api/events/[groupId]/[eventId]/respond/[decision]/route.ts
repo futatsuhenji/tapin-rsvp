@@ -12,6 +12,7 @@ import { getDatabase } from '@/lib/database';
 import { recordAttendanceHistory } from '@/utils/attendanceHistory';
 import { buildAttendanceAuthUrl, buildAttendanceRespondPath } from '@/utils/attendance';
 import { getAttendanceTokenFromCookieStore, getJwtFromCookieStore } from '@/utils/auth';
+import { getReplyAddress } from '@/utils/inboundMail';
 import { sendAttendanceConfirmationMail } from '@/utils/mail';
 
 import type { NextRequest } from 'next/server';
@@ -86,6 +87,7 @@ export async function GET(
     try {
         await sendAttendanceConfirmationMail({
             to: attendance.user.email,
+            replyTo: await getReplyAddress(database, eventId, userId),
             userName: attendance.user.name,
             eventName: attendance.event.name,
             attendance: newAttendance,

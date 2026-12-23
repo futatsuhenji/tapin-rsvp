@@ -19,7 +19,7 @@ import {
     uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
-import { AttendanceType, SurveyType } from './enums';
+import { AttendanceType, DirectMailForwarding, SurveyType } from './enums';
 
 
 // 制約・インデックス名は、Prismaで作成した既存のデータベースと一致させている。
@@ -63,6 +63,12 @@ export const surveyType = pgEnum('SURVEY_TYPE', Object.values(SurveyType) as [Su
 export const attendanceType = pgEnum(
     'ATTENDANCE_TYPE',
     Object.values(AttendanceType) as [AttendanceType, ...AttendanceType[]],
+);
+
+/** 参加者から受信したメールの、管理者への転送 */
+export const directMailForwarding = pgEnum(
+    'DIRECT_MAIL_FORWARDING',
+    Object.values(DirectMailForwarding) as [DirectMailForwarding, ...DirectMailForwarding[]],
 );
 
 
@@ -342,22 +348,43 @@ export const massMailTargets = pgTable('mass_mail_targets', {
 ]);
 
 
-/** ダイレクトメール */
+/** ダイレクトメール（参加者と管理者の間でやり取りする、参加者ごとのメール） */
 export const directMails = pgTable('direct_mails', {
     id: cuidId(),
     eventId: text('event_id').notNull(),
+    /** やり取りの相手の参加者 */
     userId: text('user_id').notNull(),
-    /** nullなら管理者が送信 */
+    /** 参加者から受信したメールか（`false` なら管理者が送信したメール） */
+    isReceived: boolean('is_received').notNull().default(false),
+    /** 送信した管理者（受信したメールの場合や、管理者のユーザーが削除された場合はnull） */
     administratorId: text('administrator_id'),
     title: text('title').notNull(),
     content: text('content'),
     /** 管理者宛の場合はnull */
     secret: text('secret').$defaultFn(() => cuid()),
+    /** 宛先の相手が開封したか（受信したメールの場合は、いずれかの管理者が読んだか） */
     isMailOpened: boolean('is_mail_opened').notNull().default(false),
     referenceId: text('reference_id'),
+    /** 受信したメールの差出人のアドレス（偽装できる） */
+    senderEmail: text('sender_email'),
+    /** 受信したメールの差出人が、受信時に登録されていた参加者のアドレスと一致したか */
+    isSenderMatched: boolean('is_sender_matched'),
+    /** 受信したメールの添付ファイルの名前（ファイル自体は保存しない） */
+    attachmentNames: text('attachment_names').array().notNull().default(sql`ARRAY[]::TEXT[]`),
+    /** 長すぎるため、受信したメールの一部だけを保存したか */
+    isTruncated: boolean('is_truncated').notNull().default(false),
+    /** 受信したメールのMessage-ID（返信を同じスレッドに表示させるために使用する） */
+    messageId: text('message_id'),
+    /** 受信したメールを二重に保存しないための値 */
+    receivedKey: text('received_key'),
+    /** 受信したメールを管理者へ転送するか（送信したメールの場合はnull） */
+    forwarding: directMailForwarding('forwarding'),
+    /** 作成日時は、受信したメールの場合はメールサーバーに届いた日時とする */
     ...timestamps(),
 }, (t) => [
     uniqueIndex('direct_mails_reference_id_key').on(t.referenceId),
+    uniqueIndex('direct_mails_received_key_key').on(t.receivedKey),
+    index('direct_mails_event_id_user_id_created_at_idx').on(t.eventId, t.userId, t.createdAt),
     fk({ name: 'direct_mails_event_id_fkey', columns: [t.eventId], foreignColumns: [events.id] }),
     fk({ name: 'direct_mails_user_id_fkey', columns: [t.userId], foreignColumns: [users.id] }),
     foreignKey({ name: 'direct_mails_administrator_id_fkey', columns: [t.administratorId], foreignColumns: [users.id] })
@@ -365,6 +392,57 @@ export const directMails = pgTable('direct_mails', {
     foreignKey({ name: 'direct_mails_reference_id_fkey', columns: [t.referenceId], foreignColumns: [t.id] })
         .onDelete('set null').onUpdate('cascade'),
 ]);
+
+
+/** 参加者から受信したメールの、管理者ごとの転送状況 */
+export const directMailForwards = pgTable('direct_mail_forwards', {
+    id: cuidId(),
+    mailId: text('mail_id').notNull(),
+    /** 転送先の管理者 */
+    userId: text('user_id').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    /** 次に送信してよい日時（送信中に他のプロセスが重複して送信しないよう、送信前に先の日時へ進める） */
+    nextAttemptAt: timestamptz('next_attempt_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+    sentAt: timestamptz('sent_at'),
+    /** 転送を諦めた日時 */
+    failedAt: timestamptz('failed_at'),
+    ...timestamps(),
+}, (t) => [
+    uniqueIndex('direct_mail_forwards_mail_id_user_id_key').on(t.mailId, t.userId),
+    index('direct_mail_forwards_pending_idx').on(t.nextAttemptAt)
+        .where(sql`${t.sentAt} IS NULL AND ${t.failedAt} IS NULL`),
+    foreignKey({ name: 'direct_mail_forwards_mail_id_fkey', columns: [t.mailId], foreignColumns: [directMails.id] })
+        .onDelete('cascade').onUpdate('cascade'),
+    foreignKey({ name: 'direct_mail_forwards_user_id_fkey', columns: [t.userId], foreignColumns: [users.id] })
+        .onDelete('cascade').onUpdate('cascade'),
+]);
+
+
+/** 参加者ごとの返信先アドレス（受信用アドレスの `+` の後に付ける識別子） */
+export const participantReplyAddresses = pgTable('participant_reply_addresses', {
+    eventId: text('event_id').notNull(),
+    userId: text('user_id').notNull(),
+    /** 推測できない識別子（出欠回答の秘密値とは無関係な値） */
+    key: text('key').notNull(),
+    ...timestamps(),
+}, (t) => [
+    primaryKey({ name: 'participant_reply_addresses_pkey', columns: [t.eventId, t.userId] }),
+    uniqueIndex('participant_reply_addresses_key_key').on(t.key),
+    fk({ name: 'participant_reply_addresses_event_id_fkey', columns: [t.eventId], foreignColumns: [events.id] }),
+    fk({ name: 'participant_reply_addresses_user_id_fkey', columns: [t.userId], foreignColumns: [users.id] }),
+]);
+
+
+/** 受信用メールボックスを、どこまで確認したか */
+export const inboundMailboxes = pgTable('inbound_mailboxes', {
+    /** メールボックスを表す文字列（ユーザー名とIMAPサーバー） */
+    id: text('id').primaryKey(),
+    /** UIDVALIDITY（変わった場合は、UIDが振り直されているため最初から確認する） */
+    uidValidity: bigint('uid_validity', { mode: 'number' }).notNull(),
+    /** 確認を終えた最後のUID */
+    lastUid: bigint('last_uid', { mode: 'number' }).notNull().default(0),
+    ...timestamps(),
+});
 
 
 // リレーション（リレーショナルクエリで使用する）
@@ -471,7 +549,7 @@ export const massMailTargetsRelations = relations(massMailTargets, ({ one }) => 
     target: one(users, { fields: [massMailTargets.targetId], references: [users.id] }),
 }));
 
-export const directMailsRelations = relations(directMails, ({ one }) => ({
+export const directMailsRelations = relations(directMails, ({ one, many }) => ({
     event: one(events, { fields: [directMails.eventId], references: [events.id] }),
     user: one(users, { fields: [directMails.userId], references: [users.id], relationName: 'DirectMailUser' }),
     administrator: one(users, {
@@ -484,4 +562,10 @@ export const directMailsRelations = relations(directMails, ({ one }) => ({
         references: [directMails.id],
         relationName: 'DirectMailReference',
     }),
+    forwards: many(directMailForwards),
+}));
+
+export const directMailForwardsRelations = relations(directMailForwards, ({ one }) => ({
+    mail: one(directMails, { fields: [directMailForwards.mailId], references: [directMails.id] }),
+    user: one(users, { fields: [directMailForwards.userId], references: [users.id] }),
 }));

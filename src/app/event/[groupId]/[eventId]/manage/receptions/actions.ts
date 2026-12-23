@@ -13,6 +13,7 @@ import { getDatabase } from '@/lib/database';
 import { getMailTransporter } from '@/lib/nodemailer';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { getEnvironmentValueOrThrow } from '@/utils/environ';
+import { getReplyAddress } from '@/utils/inboundMail';
 import { verifyReceptionCode } from '@/utils/receptionCode';
 
 import type { DatabaseOrTransaction } from '@/lib/database';
@@ -292,6 +293,7 @@ export async function updateReception(
                 .sendMail({
                     from: `Tap'n出欠 <${await getEnvironmentValueOrThrow('SMTP_USER')}>`,
                     to: attendance.user.email,
+                    replyTo: await getReplyAddress(tx, eventId, userId),
                     subject: '会費領収書のご案内',
                     text: `${attendance.user.name ?? ''} 様\n\nイベント「${event.name}」の会費を領収しました。\n領収金額: ${receipted} 円${remainingText}\n領収日時: ${receiptAtText}\n\n本メールにお心当たりがない場合はこのまま破棄してください。`,
                 })

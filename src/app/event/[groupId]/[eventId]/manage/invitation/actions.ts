@@ -13,6 +13,7 @@ import { attendances, eventMails, eventSmtpSettings, events, users } from '@/db/
 import { PgErrorCode, getDatabase, isPgError } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { openEventMailSender } from '@/utils/eventMail';
+import { getReplyAddresses } from '@/utils/inboundMail';
 import { isInvitationSent } from '@/utils/invitation';
 import { describeSendFailure, recordDeliveryResults, sendMails } from '@/utils/mailSender';
 import { buildInvitationMail } from '@/utils/mailTemplates';
@@ -235,9 +236,11 @@ export async function sendInvitation(
         .where(eq(events.id, eventId));
     const allowVisitorListSharing = Boolean(sharing?.allowVisitorListSharing);
 
+    const replyAddresses = await getReplyAddresses(database, eventId, attendees.map(({ userId }) => userId));
     const jobs = attendees.map((attendee) => {
         const message: MailMessage = {
             to: attendee.user.email,
+            replyTo: replyAddresses.get(attendee.userId),
             subject: attendee.attendance === null ? mail.title : `【再送】${mail.title}`,
             ...buildInvitationMail({
                 origin,

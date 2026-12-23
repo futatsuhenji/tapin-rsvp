@@ -21,3 +21,17 @@ export const AttendanceType = {
     UNANSWERED: 'UNANSWERED',
 } as const;
 export type AttendanceType = (typeof AttendanceType)[keyof typeof AttendanceType];
+
+
+/** 参加者から受信したメールの、管理者への転送 */
+export const DirectMailForwarding = {
+    /** 転送する */
+    ENABLED: 'ENABLED',
+    /** 転送するが、短時間に多くのメールが届いたため、以降の転送を止める */
+    ENABLED_LAST: 'ENABLED_LAST',
+    /** 短時間に多くのメールが届いたため、転送しない */
+    LIMITED: 'LIMITED',
+    /** 不在通知や不達通知などの自動送信メールのため、転送しない */
+    AUTOMATIC: 'AUTOMATIC',
+} as const;
+export type DirectMailForwarding = (typeof DirectMailForwarding)[keyof typeof DirectMailForwarding];
