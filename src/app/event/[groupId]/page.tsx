@@ -7,10 +7,12 @@ import Breadcrumbs from '@/components/breadcrumbs';
 import { Page, PageHeader } from '@/components/page';
 import { ButtonLink } from '@/components/ui/button';
 import { EmptyState, LinkList, LinkListItem } from '@/components/ui/card';
-import { attendances, eventAdministrators, eventGroupAdministrators, eventGroups, events } from '@/db/schema';
+import { AdministratorRole } from '@/db/enums';
+import { attendances, eventAdministrators, eventGroups, events } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
 import { TIME_ZONE } from '@/utils/dateTime';
+import { getEventGroupRole } from '@/utils/permission';
 
 import type { JSX } from 'react';
 import { notFound } from 'next/navigation';
@@ -23,6 +25,7 @@ type EventListItem = {
     startsAt: string | null;
     endsAt: string | null;
     registrationEndsAt: string | null;
+    /** 管理画面を開けるか（役割は問わない） */
     canManage: boolean;
 };
 
@@ -55,17 +58,13 @@ export default async function EventListPage({ params }: { params: Promise<{ grou
     const userId = jwt.user.id;
 
     // グループオーナー / 管理者確認
-    const [group] = await database.select({ name: eventGroups.name, ownerId: eventGroups.ownerId }).from(eventGroups).where(eq(eventGroups.id, groupId));
+    const [group] = await database.select({ name: eventGroups.name }).from(eventGroups).where(eq(eventGroups.id, groupId));
 
     if (!group) notFound();
 
-    const isGroupOwner = group.ownerId === userId;
-    const [isGroupAdmin] = await database
-        .select({ userId: eventGroupAdministrators.userId })
-        .from(eventGroupAdministrators)
-        .where(and(eq(eventGroupAdministrators.groupId, groupId), eq(eventGroupAdministrators.userId, userId)));
-
-    const canManageGroup = isGroupOwner || Boolean(isGroupAdmin);
+    // グループの役割は、グループ内のすべてのイベントに及ぶ
+    const groupRole = await getEventGroupRole(userId, groupId);
+    const canManageGroup = groupRole === AdministratorRole.ADMINISTRATOR;
 
     const isEventAdmin = exists(database.select().from(eventAdministrators).where(and(
         eq(eventAdministrators.eventId, events.id),
@@ -91,13 +90,13 @@ export default async function EventListPage({ params }: { params: Promise<{ grou
         .from(events)
         .where(and(
             eq(events.groupId, groupId),
-            // グループオーナー or グループ管理者は全件
-            isGroupOwner || isGroupAdmin ? undefined : or(eq(events.ownerId, userId), isEventAdmin, isAttendee),
+            // グループに役割があれば全件
+            groupRole ? undefined : or(eq(events.ownerId, userId), isEventAdmin, isAttendee),
         ))
         .orderBy(asc(events.startsAt))
     // eslint-disable-next-line unicorn/no-await-expression-member
     ).map(({ isEventAdmin: isAdministrator, ...event }) => {
-        const canManage = event.ownerId === userId || isAdministrator || !!isGroupAdmin;
+        const canManage = event.ownerId === userId || isAdministrator || groupRole !== null;
         return {
             ...event,
             canManage,

@@ -1,12 +1,17 @@
 // SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { redirect } from 'next/navigation';
+
 import { getFeeData, getManageData } from './actions';
 import AttendanceSummary from './_components/attendanceSummary';
 import EventWorkspace from './_components/eventWorkspace';
 import { Page, PageHeader } from '@/components/page';
 import RefreshButton from '@/components/refreshButton';
 import { Card, Fact, Facts } from '@/components/ui/card';
+import { AdministratorRole } from '@/db/enums';
+import { requireEventRole } from '@/utils/action';
+import { ADMINISTRATOR_ROLES } from '@/utils/administratorRole';
 import { formatDateTime } from '@/utils/dateTime';
 import { getEventPhase } from '@/utils/eventPhase';
 
@@ -20,6 +25,9 @@ function formatPercent(value: number): string {
 
 export default async function EventManagePage({ params }: { params: Promise<{ groupId: string; eventId: string }> }) {
     const { groupId, eventId } = await params;
+    const { role } = await requireEventRole(groupId, eventId, ADMINISTRATOR_ROLES);
+    // 受付担当は出欠状況を閲覧できないため、管理画面の最初のページとして当日受付を開く
+    if (role === AdministratorRole.RECEPTIONIST) redirect(`/event/${groupId}/${eventId}/manage/receptions`);
     const [data, fee] = await Promise.all([getManageData(groupId, eventId), getFeeData(groupId, eventId)]);
     const currentPhase = getEventPhase({
         mailSent: data.invitation.mailSent,
@@ -64,6 +72,7 @@ export default async function EventManagePage({ params }: { params: Promise<{ gr
                 data={data}
                 fee={fee}
                 currentPhase={currentPhase}
+                canManage={role === AdministratorRole.ADMINISTRATOR}
             />
         </Page>
     );

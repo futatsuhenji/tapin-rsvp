@@ -12,7 +12,7 @@ import { Alert } from '@/components/ui/message';
 import { attendances, eventGroups, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
-import { hasEventManagementPermission } from '@/utils/permission';
+import { getEventRole } from '@/utils/permission';
 import { SHARED_ATTENDANCE_TYPES } from '@/utils/visitorListSharing';
 
 
@@ -34,7 +34,7 @@ export default async function SharedAttendeeListPage({
         .where(eq(events.id, eventId));
     if (!event || event.groupId !== groupId) notFound();
 
-    // 参加者一覧（出席者の共有）は、共有が有効なイベントで、出席と回答した参加者（および管理者）のみが閲覧でき、
+    // 参加者一覧（出席者の共有）は、共有が有効なイベントで、出席と回答した参加者（および管理者・受付担当・閲覧者）のみが閲覧でき、
     // 出席者の氏名のみを表示する
     let reason: string | null = null;
     if (!event.allowVisitorListSharing) {
@@ -47,7 +47,7 @@ export default async function SharedAttendeeListPage({
         const isAttending = ownAttendance?.attendance
             ? SHARED_ATTENDANCE_TYPES.includes(ownAttendance.attendance)
             : false;
-        if (!isAttending && !(await hasEventManagementPermission(jwt.user.id, eventId))) {
+        if (!isAttending && !(await getEventRole(jwt.user.id, eventId))) {
             reason = '出席と回答した方のみ参加者一覧を閲覧できます';
         }
     }

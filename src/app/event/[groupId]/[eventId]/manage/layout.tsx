@@ -4,15 +4,22 @@
 import { eq } from 'drizzle-orm';
 
 import ManageHeader from '@/components/manageHeader';
+import { AdministratorRole } from '@/db/enums';
 import { eventGroups, events } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
-import { hasEventManagementPermission } from '@/utils/permission';
+import { ATTENDANCE_VIEW_ROLES, RECEPTION_VIEW_ROLES } from '@/utils/administratorRole';
+import { getEventRole } from '@/utils/permission';
 
 import type { ManageTab } from '@/components/manageHeader';
 
-const TABS: readonly ManageTab[] = [
-    { path: '', label: '出欠状況' },
+type EventManageTab = ManageTab & {
+    /** タブを表示する役割（省略した場合は「管理者」のみ）。アクセス制御は各ページで行う */
+    roles?: readonly AdministratorRole[];
+};
+
+const TABS: readonly EventManageTab[] = [
+    { path: '', label: '出欠状況', roles: ATTENDANCE_VIEW_ROLES },
     { path: '/event', label: 'イベント情報' },
     { path: '/schedule', label: '日程調整' },
     { path: '/timetable', label: 'タイムテーブル' },
@@ -20,7 +27,7 @@ const TABS: readonly ManageTab[] = [
     { path: '/reminder', label: 'リマインド' },
     { path: '/mailsend', label: 'お知らせメール' },
     { path: '/surveys', label: 'アンケート' },
-    { path: '/receptions', label: '当日受付' },
+    { path: '/receptions', label: '当日受付', roles: RECEPTION_VIEW_ROLES },
     { path: '/administrators', label: '管理者' },
 ];
 
@@ -36,7 +43,8 @@ export default async function ManageLayout({
     const jwt = await getJwtFromCookieStore();
     // 権限のない利用者にはイベント名などを表示しない（アクセス制御は各ページで行う）
     let names: { groupId: string; groupName: string; eventName: string } | undefined;
-    if (jwt && await hasEventManagementPermission(jwt.user.id, eventId)) {
+    const role = jwt ? await getEventRole(jwt.user.id, eventId) : null;
+    if (role) {
         const database = await getDatabase();
         [names] = await database
             .select({ groupId: events.groupId, groupName: eventGroups.name, eventName: events.name })
@@ -45,6 +53,10 @@ export default async function ManageLayout({
             .where(eq(events.id, eventId));
     }
 
+    const tabs = TABS
+        .filter(({ roles = [AdministratorRole.ADMINISTRATOR] }) => role && roles.includes(role))
+        .map(({ path, label }) => ({ path, label }));
+
     return (
         <>
             {names && names.groupId === groupId && (
@@ -52,7 +64,7 @@ export default async function ManageLayout({
                     label="イベントの管理"
                     title={names.eventName}
                     basePath={`/event/${groupId}/${eventId}/manage`}
-                    tabs={TABS}
+                    tabs={tabs}
                     breadcrumbs={[
                         { label: 'マイページ', href: '/mypage' },
                         { label: names.groupName, href: `/event/${groupId}` },

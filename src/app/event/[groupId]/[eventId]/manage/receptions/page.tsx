@@ -7,29 +7,37 @@ import { Page, PageHeader } from '@/components/page';
 import RefreshButton from '@/components/refreshButton';
 import { ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { requireEventRole } from '@/utils/action';
+import { RECEPTION_EDIT_ROLES, RECEPTION_VIEW_ROLES } from '@/utils/administratorRole';
 
 import type { ReceptionData } from './actions';
 
 export default async function ReceptionManagePage({ params }: { params: Promise<{ groupId: string; eventId: string }> }) {
     const { groupId, eventId } = await params;
+    const { role } = await requireEventRole(groupId, eventId, RECEPTION_VIEW_ROLES);
+    const canEdit = RECEPTION_EDIT_ROLES.includes(role);
     const { attendees, reception, fee } = await getReceptionData(groupId, eventId);
 
     return (
         <Page width="6xl" className="space-y-6">
             <PageHeader
                 title="当日受付"
-                description={<p>参加者がイベントページに表示するQRコードを読み取るか、一覧から受付してください。</p>}
+                description={canEdit && (
+                    <p>参加者がイベントページに表示するQRコードを読み取るか、一覧から受付してください。</p>
+                )}
                 actions={(
                     <>
                         <RefreshButton size="sm">最新の状態に更新</RefreshButton>
-                        <ButtonLink href={`/event/${groupId}/${eventId}/register`} size="sm">
-                            当日参加の登録ページ
-                        </ButtonLink>
+                        {canEdit && (
+                            <ButtonLink href={`/event/${groupId}/${eventId}/register`} size="sm">
+                                当日参加の登録ページ
+                            </ButtonLink>
+                        )}
                     </>
                 )}
             />
             <ReceptionProgress reception={reception} fee={fee} />
-            <ReceptionManager groupId={groupId} eventId={eventId} attendees={attendees} />
+            <ReceptionManager groupId={groupId} eventId={eventId} attendees={attendees} canEdit={canEdit} />
         </Page>
     );
 }

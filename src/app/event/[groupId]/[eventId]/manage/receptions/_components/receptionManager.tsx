@@ -35,10 +35,12 @@ const RESPONSE_FILTER_OPTIONS: ReadonlyArray<{ value: ResponseFilter; label: str
 ];
 
 /** QRコードまたは一覧からの受付と、会費の徴収 */
-export default function ReceptionManager({ groupId, eventId, attendees }: {
+export default function ReceptionManager({ groupId, eventId, attendees, canEdit }: {
     groupId: string;
     eventId: string;
     attendees: readonly Attendee[];
+    /** 受付と会費の徴収ができるか（できない場合は閲覧のみ） */
+    canEdit: boolean;
 }) {
     const [searchText, setSearchText] = useState('');
     const [checkFilter, setCheckFilter] = useState<CheckFilter>('all');
@@ -56,7 +58,7 @@ export default function ReceptionManager({ groupId, eventId, attendees }: {
         return attendees.filter((attendee) => {
             const matchesKeyword = keyword.length === 0
                 || attendee.name.toLowerCase().includes(keyword)
-                || attendee.email.toLowerCase().includes(keyword);
+                || attendee.email?.toLowerCase().includes(keyword);
             const matchesCheck = checkFilter === 'all'
                 || (checkFilter === 'checked' ? attendee.isRecepted : !attendee.isRecepted);
             const matchesResponse = responseFilter === 'all'
@@ -154,15 +156,17 @@ export default function ReceptionManager({ groupId, eventId, attendees }: {
 
     return (
         <>
-            <QrCheckinPanel
-                groupId={groupId}
-                eventId={eventId}
-                onRequestFullPayment={handleFullPayment}
-            />
+            {canEdit && (
+                <QrCheckinPanel
+                    groupId={groupId}
+                    eventId={eventId}
+                    onRequestFullPayment={handleFullPayment}
+                />
+            )}
 
             <Card as="section" aria-label="参加者の一覧">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
-                    <Field label="名前・メールアドレスで探す" className="lg:w-72">
+                    <Field label={canEdit ? '名前・メールアドレスで探す' : '名前で探す'} className="lg:w-72">
                         <Input
                             type="search"
                             value={searchText}
@@ -201,7 +205,9 @@ export default function ReceptionManager({ groupId, eventId, attendees }: {
                                 <TableRow key={attendee.id}>
                                     <TableCell>
                                         <p className="font-bold wrap-anywhere">{attendee.name}</p>
-                                        <p className="text-muted-foreground wrap-anywhere">{attendee.email}</p>
+                                        {attendee.email && (
+                                            <p className="text-muted-foreground wrap-anywhere">{attendee.email}</p>
+                                        )}
                                     </TableCell>
                                     <TableCell label="事前回答">
                                         <AttendanceBadge status={attendee.response} />
@@ -211,7 +217,7 @@ export default function ReceptionManager({ groupId, eventId, attendees }: {
                                     </TableCell>
                                     <TableCell label="会費">
                                         <FeeStatus attendee={attendee} />
-                                        {attendee.feeAmount !== null && attendee.feePaid !== attendee.feeAmount && (
+                                        {canEdit && isFeeUnsettled(attendee) && (
                                             <div className="mt-2 flex flex-wrap gap-2">
                                                 <Button
                                                     variant="secondary"
@@ -252,6 +258,7 @@ export default function ReceptionManager({ groupId, eventId, attendees }: {
                                     <TableCell label="受付" className="md:w-56">
                                         <ReceptionStatus
                                             attendee={attendee}
+                                            canEdit={canEdit}
                                             isUpdating={updatingId === attendee.id}
                                             onToggle={() => void toggleReception(attendee.id, !attendee.isRecepted)}
                                         />
@@ -305,6 +312,11 @@ export default function ReceptionManager({ groupId, eventId, attendees }: {
     );
 }
 
+/** 会費が設定されていて、徴収済みの金額と異なるか */
+function isFeeUnsettled({ feeAmount, feePaid }: Attendee): boolean {
+    return feeAmount !== null && feePaid !== feeAmount;
+}
+
 function FeeStatus({ attendee: { feeAmount, feePaid } }: { attendee: Attendee }) {
     if (feeAmount === null) return <p className="text-muted-foreground">未設定</p>;
     if (feePaid >= feeAmount) return <p>{feeAmount.toLocaleString()} 円 <Badge tone="green">徴収済み</Badge></p>;
@@ -316,11 +328,13 @@ function FeeStatus({ attendee: { feeAmount, feePaid } }: { attendee: Attendee })
     );
 }
 
-function ReceptionStatus({ attendee, isUpdating, onToggle }: {
+function ReceptionStatus({ attendee, canEdit, isUpdating, onToggle }: {
     attendee: Attendee;
+    canEdit: boolean;
     isUpdating: boolean;
     onToggle: () => void;
 }) {
+    if (!attendee.isRecepted && !canEdit) return <p className="text-muted-foreground">未受付</p>;
     if (!attendee.isRecepted) {
         return (
             <Button size="sm" aria-label={`${attendee.name} さんを受付する`} onClick={onToggle} disabled={isUpdating}>
@@ -331,15 +345,17 @@ function ReceptionStatus({ attendee, isUpdating, onToggle }: {
     return (
         <div className="flex flex-wrap items-center gap-x-2 md:-my-1.5">
             <Badge tone="green">受付済み</Badge>
-            <Button
-                variant="ghost"
-                size="xs"
-                aria-label={`${attendee.name} さんの受付を取り消す`}
-                onClick={onToggle}
-                disabled={isUpdating}
-            >
-                {isUpdating ? '更新中…' : '取り消す'}
-            </Button>
+            {canEdit && (
+                <Button
+                    variant="ghost"
+                    size="xs"
+                    aria-label={`${attendee.name} さんの受付を取り消す`}
+                    onClick={onToggle}
+                    disabled={isUpdating}
+                >
+                    {isUpdating ? '更新中…' : '取り消す'}
+                </Button>
+            )}
             {attendee.receptionUpdatedAt && (
                 <p className="w-full text-xs text-muted-foreground">
                     {formatDateTime(attendee.receptionUpdatedAt, '-', { year: undefined })}

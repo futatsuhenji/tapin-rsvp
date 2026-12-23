@@ -20,10 +20,11 @@ function formatYen(amount: number): string {
 }
 
 /** 会費の設定と、徴収状況の合計 */
-export default function FeeSection({ groupId, eventId, data }: {
+export default function FeeSection({ groupId, eventId, data, canEdit }: {
     groupId: string;
     eventId: string;
     data: FeeData;
+    canEdit: boolean;
 }) {
     // 入力中の標準会費（未入力の場合は設定済みの値を表示する）
     const [draft, setDraft] = useState<string | null>(null);
@@ -58,31 +59,36 @@ export default function FeeSection({ groupId, eventId, data }: {
 
     return (
         <Card as="section" id="fees" className="scroll-mt-4">
-            <CardHeader title="会費" description="標準会費を設定すると、参加者全員の会費に適用されます。" />
+            <CardHeader
+                title="会費"
+                description={canEdit && '標準会費を設定すると、参加者全員の会費に適用されます。'}
+            />
             <div className="mt-5 grid gap-6 md:grid-cols-2 md:gap-10">
-                <form onSubmit={handleSubmit}>
-                    <div className="flex items-end gap-3">
-                        <Field label="標準会費（円）" className="flex-1">
-                            <Input
-                                type="number"
-                                min={0}
-                                value={input}
-                                onChange={(event) => {
-                                    setDraft(event.target.value);
-                                    setState('idle');
-                                }}
-                                placeholder="例: 2000"
-                            />
-                        </Field>
-                        <Button type="submit" variant="secondary" disabled={state === 'saving'}>
-                            {state === 'saving' ? '適用中…' : '全員に適用'}
-                        </Button>
-                    </div>
-                    <div role="status">
-                        {state === 'error' && <Message tone="error" className="mt-2">{error}</Message>}
-                        {state === 'saved' && <Message tone="success" className="mt-2">会費設定を更新しました</Message>}
-                    </div>
-                </form>
+                {canEdit && (
+                    <form onSubmit={handleSubmit}>
+                        <div className="flex items-end gap-3">
+                            <Field label="標準会費（円）" className="flex-1">
+                                <Input
+                                    type="number"
+                                    min={0}
+                                    value={input}
+                                    onChange={(event) => {
+                                        setDraft(event.target.value);
+                                        setState('idle');
+                                    }}
+                                    placeholder="例: 2000"
+                                />
+                            </Field>
+                            <Button type="submit" variant="secondary" disabled={state === 'saving'}>
+                                {state === 'saving' ? '適用中…' : '全員に適用'}
+                            </Button>
+                        </div>
+                        <div role="status">
+                            {state === 'error' && <Message tone="error" className="mt-2">{error}</Message>}
+                            {state === 'saved' && <Message tone="success" className="mt-2">会費設定を更新しました</Message>}
+                        </div>
+                    </form>
+                )}
                 <Facts className="grid-cols-3 gap-x-4">
                     <Fact label="徴収予定" value={formatYen(data.summary.totalDue)} />
                     <Fact label="徴収済み" value={formatYen(data.summary.totalPaid)} />

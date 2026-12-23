@@ -6,7 +6,8 @@ import { Page, PageHeader } from '@/components/page';
 import { ButtonLink } from '@/components/ui/button';
 import { EmptyState, LinkList, LinkListItem } from '@/components/ui/card';
 
-import { attendances, eventGroupAdministrators, eventGroups, events } from '@/db/schema';
+import { AdministratorRole } from '@/db/enums';
+import { attendances, eventAdministrators, eventGroupAdministrators, eventGroups, events } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
 import { and, desc, eq, exists, or } from 'drizzle-orm';
@@ -19,6 +20,7 @@ type GroupItem = {
     name: string;
     description: string | null;
     ownerId: string;
+    /** グループの設定を変更できるか（グループの「管理者」のみ） */
     canManage: boolean;
 };
 
@@ -32,7 +34,16 @@ export default async function MyPage() {
     const isAdministrator = exists(database.select().from(eventGroupAdministrators).where(and(
         eq(eventGroupAdministrators.groupId, eventGroups.id),
         eq(eventGroupAdministrators.userId, userId),
+        eq(eventGroupAdministrators.role, AdministratorRole.ADMINISTRATOR),
     )));
+    // 受付担当・閲覧者にも、イベントの一覧から管理画面を開けるようグループを表示する
+    const hasGroupRole = exists(database.select().from(eventGroupAdministrators).where(and(
+        eq(eventGroupAdministrators.groupId, eventGroups.id),
+        eq(eventGroupAdministrators.userId, userId),
+    )));
+    const hasEventRole = exists(database.select().from(events)
+        .innerJoin(eventAdministrators, eq(eventAdministrators.eventId, events.id))
+        .where(and(eq(events.groupId, eventGroups.id), eq(eventAdministrators.userId, userId))));
     const isAttendee = exists(database.select().from(events)
         .innerJoin(attendances, eq(attendances.eventId, events.id))
         .where(and(eq(events.groupId, eventGroups.id), eq(attendances.userId, userId))));
@@ -45,7 +56,7 @@ export default async function MyPage() {
             isAdministrator: isAdministrator.mapWith(Boolean),
         })
         .from(eventGroups)
-        .where(or(eq(eventGroups.ownerId, userId), isAdministrator, isAttendee))
+        .where(or(eq(eventGroups.ownerId, userId), hasGroupRole, hasEventRole, isAttendee))
         .orderBy(desc(eventGroups.createdAt))
     // eslint-disable-next-line unicorn/no-await-expression-member
     ).map(({ isAdministrator: isGroupAdministrator, ...group }) => ({

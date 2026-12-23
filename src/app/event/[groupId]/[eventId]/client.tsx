@@ -45,7 +45,8 @@ export type AttendancePayload = {
 };
 
 export type ManageInfo = {
-    isManager: boolean;
+    /** 管理画面を開けるか（管理者・受付担当・閲覧者） */
+    canOpenManage: boolean;
 };
 
 
@@ -146,7 +147,7 @@ export default function EventParticipantPage({
                     <p className="text-sm text-muted-foreground">{event.groupName}</p>
                 )}
                 <h1 className="mt-3 text-3xl leading-tight font-bold wrap-anywhere">{event.name}</h1>
-                {manageInfo.isManager && (
+                {manageInfo.canOpenManage && (
                     <ButtonLink href={`${eventPath}/manage`} size="sm" className="mt-3">このイベントを管理</ButtonLink>
                 )}
                 <Facts className="mt-6 border-y py-5 sm:grid-cols-2">

@@ -7,10 +7,11 @@ import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { refresh } from 'next/cache';
 import { z } from 'zod';
 
-import { AttendanceType } from '@/db/enums';
+import { AdministratorRole, AttendanceType } from '@/db/enums';
 import { attendanceHistories, attendances, eventFees, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
-import { failure, requireEventManager, success } from '@/utils/action';
+import { failure, requireEventManager, requireEventRole, success } from '@/utils/action';
+import { ATTENDANCE_VIEW_ROLES, limitParticipantByRole } from '@/utils/administratorRole';
 import { parseCsv, resolveColumnIndex } from '@/utils/csv';
 import { getEventMailSender } from '@/utils/eventMail';
 import { recordDeliveryResults, sendMails } from '@/utils/mailSender';
@@ -24,14 +25,15 @@ export type AttendanceStatus = AttendanceType;
 export type Attendee = {
     id: string;
     name: string;
-    email: string;
+    /** メールアドレス（閲覧者には見せないため null） */
+    email: string | null;
     status: AttendanceStatus;
     isMailOpened: boolean;
     comment: string | null;
     updatedAt: string;
     /** メールが不達となった日時（不達でなければ null） */
     deliveryFailedAt: string | null;
-    /** 不達時に送信先サーバーから返されたエラー */
+    /** 不達時に送信先サーバーから返されたエラー（宛先を含むため、閲覧者には見せない） */
     deliveryError: string | null;
 };
 
@@ -114,7 +116,7 @@ const emailSchema = z.email();
  * @returns ダッシュボードの情報
  */
 export async function getManageData(groupId: string, eventId: string): Promise<ManageData> {
-    await requireEventManager(groupId, eventId);
+    const { role } = await requireEventRole(groupId, eventId, ATTENDANCE_VIEW_ROLES);
     const database = await getDatabase();
     const event = await database.query.events.findFirst({
         where: eq(events.id, eventId),
@@ -165,13 +167,13 @@ export async function getManageData(groupId: string, eventId: string): Promise<M
         }
 
         return {
-            ...attendance.user,
+            ...limitParticipantByRole(attendance.user, role),
             status,
             isMailOpened: attendance.isMailOpened,
             comment: attendance.comment,
             updatedAt: attendance.updatedAt.toISOString(),
             deliveryFailedAt: attendance.deliveryFailedAt?.toISOString() ?? null,
-            deliveryError: attendance.deliveryError,
+            deliveryError: role === AdministratorRole.VIEWER ? null : attendance.deliveryError,
         };
     });
 
@@ -258,7 +260,7 @@ async function buildFeeData(eventId: string): Promise<FeeData> {
  * @returns 会費の設定状況
  */
 export async function getFeeData(groupId: string, eventId: string): Promise<FeeData> {
-    await requireEventManager(groupId, eventId);
+    await requireEventRole(groupId, eventId, ATTENDANCE_VIEW_ROLES);
     return await buildFeeData(eventId);
 }
 
@@ -594,7 +596,7 @@ export async function getAttendanceHistory(
     eventId: string,
     userId: string,
 ): Promise<AttendanceHistoryItem[]> {
-    await requireEventManager(groupId, eventId);
+    await requireEventRole(groupId, eventId, ATTENDANCE_VIEW_ROLES);
     const database = await getDatabase();
     const histories = await database
         .select({
