@@ -48,6 +48,17 @@ export function toDateTimeInputValue(value: string | null): string {
 
 
 /**
+ * 日時を、日本時間のUTCからの時差を付けたISO 8601形式の文字列に変換する。
+ *
+ * @param value - 日時
+ * @returns 日時の文字列（例: `2026-04-01T18:00:00+09:00`）
+ */
+export function toOffsetDateTime(value: Date): string {
+    return `${new Date(value.getTime() + UTC_OFFSET_MS).toISOString().slice(0, 19)}${UTC_OFFSET}`;
+}
+
+
+/**
  * `<input type="datetime-local">` の値を、日本時間として日時に変換する。
  *
  * @param value - 入力欄の値
