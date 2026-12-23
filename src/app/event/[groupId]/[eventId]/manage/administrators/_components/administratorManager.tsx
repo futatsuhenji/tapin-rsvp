@@ -80,7 +80,7 @@ export default function AdministratorManager({ groupId, eventId, administrators 
             {error && <Alert tone="error">{error}</Alert>}
 
             <Card as="section">
-                <CardHeader title="管理者を追加" description="Tap'n出欠を利用したことがある方のメールアドレスを入力してください。" />
+                <CardHeader title="管理者を追加" />
                 <form onSubmit={addAdministrator} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
                     <Field label="メールアドレス" className="flex-1">
                         <Input
