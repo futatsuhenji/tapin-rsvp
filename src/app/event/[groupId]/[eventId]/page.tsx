@@ -13,6 +13,7 @@ import { getDatabase } from '@/lib/database';
 import { buildEventPageLink } from '@/utils/attendance';
 import { recordAttendanceHistory } from '@/utils/attendanceHistory';
 import { getAttendanceTokenFromCookieStore, getJwtFromCookieStore } from '@/utils/auth';
+import { getReplyAddress } from '@/utils/inboundMail';
 import { buildLoginPath } from '@/utils/loginPath';
 import { sendAttendanceConfirmationMail } from '@/utils/mail';
 
@@ -89,6 +90,7 @@ async function saveAttendance(
         try {
             await sendAttendanceConfirmationMail({
                 to: current.user.email,
+                replyTo: await getReplyAddress(database, eventId, requester.userId),
                 userName: current.user.name,
                 eventName: current.event.name,
                 attendance: updated.attendance ?? AttendanceType.UNANSWERED,

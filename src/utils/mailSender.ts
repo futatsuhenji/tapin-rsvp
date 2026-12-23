@@ -21,6 +21,11 @@ export type MailMessage = {
     subject: string;
     html?: string;
     text?: string;
+    messageId?: string;
+    /** 返信する元のメールのMessage-ID（同じスレッドに表示させる） */
+    inReplyTo?: string;
+    references?: string;
+    headers?: Record<string, string>;
 };
 
 /** 一括送信の結果 */

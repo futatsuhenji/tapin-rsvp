@@ -7,6 +7,7 @@ import ManageHeader from '@/components/manageHeader';
 import { eventGroups, events } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
+import { countUnreadMessages } from '@/utils/directMail';
 import { hasEventManagementPermission } from '@/utils/permission';
 
 import type { ManageTab } from '@/components/manageHeader';
@@ -17,6 +18,7 @@ const TABS: readonly ManageTab[] = [
     { path: '/invitation', label: '招待メール' },
     { path: '/reminder', label: 'リマインド' },
     { path: '/mailsend', label: 'お知らせメール' },
+    { path: '/messages', label: 'メッセージ' },
     { path: '/receptions', label: '当日受付' },
     { path: '/administrators', label: '管理者' },
 ];
@@ -41,6 +43,7 @@ export default async function ManageLayout({
             .innerJoin(eventGroups, eq(eventGroups.id, events.groupId))
             .where(eq(events.id, eventId));
     }
+    const unreadMessages = names ? await countUnreadMessages(await getDatabase(), eventId) : 0;
 
     return (
         <>
@@ -49,7 +52,7 @@ export default async function ManageLayout({
                     label="イベントの管理"
                     title={names.eventName}
                     basePath={`/event/${groupId}/${eventId}/manage`}
-                    tabs={TABS}
+                    tabs={TABS.map((tab) => (tab.path === '/messages' ? { ...tab, unread: unreadMessages } : tab))}
                     breadcrumbs={[
                         { label: 'マイページ', href: '/mypage' },
                         { label: names.groupName, href: `/event/${groupId}` },

@@ -9,6 +9,7 @@ import type { AttendanceType } from '@/db/enums';
 
 export const sendAttendanceConfirmationMail = async ({
     to,
+    replyTo,
     userName,
     eventName,
     attendance,
@@ -17,6 +18,8 @@ export const sendAttendanceConfirmationMail = async ({
     token,
 }: {
     to: string;
+    /** 返信先（省略した場合は送信元に返信される） */
+    replyTo?: string;
     userName: string;
     eventName: string;
     attendance: AttendanceType;
@@ -28,6 +31,7 @@ export const sendAttendanceConfirmationMail = async ({
     await transporter.sendMail({
         from: `"Tap'n出欠" <${await getEnvironmentValueOrThrow('SMTP_USER')}>`,
         to,
+        replyTo,
         subject: `【Tap'n出欠】「${eventName}」回答控え`,
         ...buildAttendanceConfirmationMail({
             origin: process.env.NEXT_PUBLIC_APP_URL!,

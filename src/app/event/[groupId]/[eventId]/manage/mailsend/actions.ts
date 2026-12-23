@@ -11,6 +11,7 @@ import { attendances, events, receptions, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { openEventMailSender } from '@/utils/eventMail';
+import { getReplyAddresses } from '@/utils/inboundMail';
 import { describeSendFailure, recordDeliveryResults, sendMails } from '@/utils/mailSender';
 import { buildAnnouncementMail } from '@/utils/mailTemplates';
 
@@ -104,6 +105,7 @@ export async function sendMemberMail(
     const recipients = await collectRecipients(database, eventId, parsed.data.target);
     if (recipients.size === 0) return failure('送信対象がありません');
 
+    const replyAddresses = await getReplyAddresses(database, eventId, [...recipients.values()].map(({ id }) => id));
     const opened = await openEventMailSender(database, eventId);
     if (!opened.ok) return opened;
     const sender = opened.data;
@@ -113,7 +115,12 @@ export async function sendMemberMail(
         sender,
         [...recipients.values()].map((recipient) => ({
             key: recipient.id,
-            message: { to: recipient.email, subject: parsed.data.title, ...body },
+            message: {
+                to: recipient.email,
+                replyTo: replyAddresses.get(recipient.id),
+                subject: parsed.data.title,
+                ...body,
+            },
         })),
     ).finally(() => sender.close());
 

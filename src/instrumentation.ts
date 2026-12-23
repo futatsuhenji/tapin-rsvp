@@ -11,4 +11,8 @@ export async function register(): Promise<void> {
     const { getDatabase } = await import('@/lib/database');
     const { migrateDatabase } = await import('@/db/migrate');
     await migrateDatabase(await getDatabase());
+
+    // 参加者からのメールの受信を開始する
+    const { startInboundMailScheduler } = await import('@/utils/inboundMailScheduler');
+    await startInboundMailScheduler();
 }

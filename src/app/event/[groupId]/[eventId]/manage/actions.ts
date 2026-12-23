@@ -13,6 +13,7 @@ import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { parseCsv, resolveColumnIndex } from '@/utils/csv';
 import { openEventMailSender } from '@/utils/eventMail';
+import { getReplyAddresses } from '@/utils/inboundMail';
 import { recordDeliveryResults, sendMails } from '@/utils/mailSender';
 import { buildInvitationMail } from '@/utils/mailTemplates';
 
@@ -522,10 +523,16 @@ export async function importMembers(groupId: string, eventId: string, form: Form
     if (event.eventMail && registration.mailTargets.length > 0) {
         const eventMail = event.eventMail;
         const customHtml = (eventMail.custom as { html?: string | null } | null)?.html ?? null;
+        const replyAddresses = await getReplyAddresses(
+            database,
+            eventId,
+            registration.mailTargets.map(({ userId }) => userId),
+        );
         const jobs = registration.mailTargets.map((target) => ({
             key: target.userId,
             message: {
                 to: target.email,
+                replyTo: replyAddresses.get(target.userId),
                 subject: eventMail.title,
                 ...buildInvitationMail({
                     origin,
