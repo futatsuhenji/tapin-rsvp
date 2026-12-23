@@ -27,13 +27,14 @@
   ],
   "repository": "github:futatsuhenji/tapin-rsvp",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "pnpm run licenses:generate && next dev",
+    "build": "pnpm run licenses:generate && next build",
     "build:dev": "pnpm run build --profile --debug",
     "start": "next start",
     "lint": "eslint --cache --cache-strategy content",
     "lint:fix": "pnpm run lint --fix",
     "next:typegen": "next typegen",
+    "licenses:generate": "node scripts/generateLicenses.ts",
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio"
   },
@@ -80,6 +81,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
+    "@quantco/pnpm-licenses": "^2.4.2",
     "@stylistic/eslint-plugin": "^6.1.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.12",
