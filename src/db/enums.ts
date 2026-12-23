@@ -21,3 +21,19 @@ export const AttendanceType = {
     UNANSWERED: 'UNANSWERED',
 } as const;
 export type AttendanceType = (typeof AttendanceType)[keyof typeof AttendanceType];
+
+
+/** 自動リマインドの状態 */
+export const ReminderScheduleStatus = {
+    /** 送信待ち */
+    PENDING: 'PENDING',
+    /** 送信中 */
+    SENDING: 'SENDING',
+    /** 送信済み（一部の送信に失敗した場合を含む） */
+    SENT: 'SENT',
+    /** 送信に失敗した */
+    FAILED: 'FAILED',
+    /** 送信の必要がない、または送信できない状態だったため、送信しなかった */
+    SKIPPED: 'SKIPPED',
+} as const;
+export type ReminderScheduleStatus = (typeof ReminderScheduleStatus)[keyof typeof ReminderScheduleStatus];

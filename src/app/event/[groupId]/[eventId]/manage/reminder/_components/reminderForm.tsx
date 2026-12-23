@@ -9,7 +9,7 @@ import { sendReminder } from '../actions';
 import type { ReminderStatus } from '../actions';
 import RefreshButton from '@/components/refreshButton';
 import { Button } from '@/components/ui/button';
-import { Card, Fact, Facts } from '@/components/ui/card';
+import { Card, CardHeader, Fact, Facts } from '@/components/ui/card';
 import { Field, Textarea } from '@/components/ui/form';
 import { Alert } from '@/components/ui/message';
 import { formatDateTime } from '@/utils/dateTime';
@@ -49,8 +49,9 @@ export default function ReminderForm({ groupId, eventId, status }: {
                 <Alert tone="warn">{status.unavailableReason}ため、リマインドを送信できません。</Alert>
             )}
 
-            <Card as="section" aria-label="リマインドの送信">
-                <Facts className="sm:grid-cols-2">
+            <Card as="section">
+                <CardHeader title="今すぐ送信" />
+                <Facts className="mt-4 sm:grid-cols-2">
                     <Fact label="送信対象（未回答）" value={`${status.targets} 名`} className="text-2xl">
                         <RefreshButton size="xs" className="-ml-2.5" disabled={isSending}>最新の人数に更新</RefreshButton>
                     </Fact>

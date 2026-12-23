@@ -6,6 +6,7 @@ import { relations, sql } from 'drizzle-orm';
 import {
     bigint,
     boolean,
+    check,
     customType,
     foreignKey,
     index,
@@ -19,7 +20,7 @@ import {
     uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
-import { AttendanceType, SurveyType } from './enums';
+import { AttendanceType, ReminderScheduleStatus, SurveyType } from './enums';
 
 
 // 制約・インデックス名は、Prismaで作成した既存のデータベースと一致させている。
@@ -63,6 +64,12 @@ export const surveyType = pgEnum('SURVEY_TYPE', Object.values(SurveyType) as [Su
 export const attendanceType = pgEnum(
     'ATTENDANCE_TYPE',
     Object.values(AttendanceType) as [AttendanceType, ...AttendanceType[]],
+);
+
+/** 自動リマインドの状態 */
+export const reminderScheduleStatus = pgEnum(
+    'REMINDER_SCHEDULE_STATUS',
+    Object.values(ReminderScheduleStatus) as [ReminderScheduleStatus, ...ReminderScheduleStatus[]],
 );
 
 
@@ -180,6 +187,32 @@ export const eventSmtpSettings = pgTable('event_smtp_settings', {
     ...timestamps(),
 }, (t) => [
     fk({ name: 'event_smtp_settings_event_id_fkey', columns: [t.eventId], foreignColumns: [events.id] }),
+]);
+
+
+/** 自動リマインド（指定した時期に、未回答の参加者へ自動で送信するリマインドメール） */
+export const reminderSchedules = pgTable('reminder_schedules', {
+    id: cuidId(),
+    eventId: text('event_id').notNull(),
+    /** 回答期限の何分前に送信するか（日時を直接指定した場合はnull） */
+    offsetMinutes: integer('offset_minutes'),
+    /** 送信する日時（回答期限を基準に指定した場合はnull） */
+    scheduledAt: timestamptz('scheduled_at'),
+    /** 本文に追記するメッセージ */
+    message: text('message'),
+    status: reminderScheduleStatus('status').notNull().default(ReminderScheduleStatus.PENDING),
+    /** 送信処理を開始した日時 */
+    startedAt: timestamptz('started_at'),
+    sentCount: integer('sent_count').notNull().default(0),
+    failedCount: integer('failed_count').notNull().default(0),
+    /** 送信しなかった、または送信に失敗した理由 */
+    reason: text('reason'),
+    ...timestamps(),
+}, (t) => [
+    index('reminder_schedules_event_id_idx').on(t.eventId),
+    index('reminder_schedules_status_idx').on(t.status),
+    check('reminder_schedules_timing_check', sql`num_nonnulls(${t.offsetMinutes}, ${t.scheduledAt}) = 1`),
+    fk({ name: 'reminder_schedules_event_id_fkey', columns: [t.eventId], foreignColumns: [events.id] }),
 ]);
 
 
@@ -373,6 +406,7 @@ export const eventsRelations = relations(events, ({ one, many }) => ({
     feeReceipts: many(eventFees),
     eventMail: one(eventMails),
     smtpSetting: one(eventSmtpSettings),
+    reminderSchedules: many(reminderSchedules),
     massMails: many(massMails),
     directMails: many(directMails),
 }));
@@ -388,6 +422,10 @@ export const eventMailsRelations = relations(eventMails, ({ one }) => ({
 
 export const eventSmtpSettingsRelations = relations(eventSmtpSettings, ({ one }) => ({
     event: one(events, { fields: [eventSmtpSettings.eventId], references: [events.id] }),
+}));
+
+export const reminderSchedulesRelations = relations(reminderSchedules, ({ one }) => ({
+    event: one(events, { fields: [reminderSchedules.eventId], references: [events.id] }),
 }));
 
 export const surveysRelations = relations(surveys, ({ one, many }) => ({
