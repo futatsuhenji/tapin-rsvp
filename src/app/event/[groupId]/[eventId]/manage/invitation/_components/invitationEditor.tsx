@@ -5,11 +5,13 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import RichMailEditor from '@/components/richMailEditor';
+import SendingNotice from '@/components/sendingNotice';
 import { Page, PageHeader } from '@/components/page';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader } from '@/components/ui/card';
-import { Checkbox, Field, Input, Textarea } from '@/components/ui/form';
+import { Card } from '@/components/ui/card';
+import { Field, Input, Textarea } from '@/components/ui/form';
 import { Alert, Message } from '@/components/ui/message';
 
 import { plainTextToDocument } from '@/hooks/useRichMailEditor';
@@ -21,11 +23,12 @@ import type { SaveState } from '@/utils/uiState';
 
 import {
     createInvitation,
-    saveSmtpSetting,
     sendInvitation,
     updateInvitation,
 } from '../actions';
-import type { Invitation, InvitationInput, SendSummary, SmtpSetting } from '../actions';
+import MailSenderSettings, { useMailSenderSettings } from './mailSenderSettings';
+import type { MailSenderSetting } from './mailSenderSettings';
+import type { Invitation, InvitationInput, SendSummary } from '../actions';
 
 /**
  * - create: 未作成
@@ -45,47 +48,9 @@ type EventMail = {
     body: string;
 };
 
-type SmtpSettingState = {
-    enabled: boolean;
-    host: string;
-    port: string;
-    secure: boolean;
-    user: string;
-    password: string;
-    fromName: string;
-    fromEmail: string;
-    hasPassword: boolean;
-};
-
-const DEFAULT_SMTP_SETTING: SmtpSettingState = {
-    enabled: false,
-    host: '',
-    port: '465',
-    secure: true,
-    user: '',
-    password: '',
-    fromName: '',
-    fromEmail: '',
-    hasPassword: false,
-};
-
 function getInitialMode(invitation: Invitation | null): Mode {
     if (!invitation) return 'create';
     return invitation.isSent ? 'view' : 'edit';
-}
-
-function toSmtpSettingState(setting: SmtpSetting): SmtpSettingState {
-    return {
-        enabled: setting.enabled,
-        host: setting.host ?? '',
-        port: setting.port?.toString() ?? DEFAULT_SMTP_SETTING.port,
-        secure: setting.secure ?? DEFAULT_SMTP_SETTING.secure,
-        user: setting.user ?? '',
-        password: '',
-        fromName: setting.fromName ?? '',
-        fromEmail: setting.fromEmail ?? '',
-        hasPassword: setting.hasPassword,
-    };
 }
 
 /**
@@ -102,27 +67,30 @@ function buildSendFailureNotice(summary: SendSummary): string | null {
         notices.push(`${undeliverable}件のメールが宛先不明などの理由で届きませんでした。管理ダッシュボードで対象者を確認してください。`);
     }
     if (temporaryFailures > 0) {
-        notices.push(`${temporaryFailures}件のメール送信に失敗しました。時間をおいて再送してください。`);
+        notices.push(`${temporaryFailures}件のメール送信に失敗しました。${summary.senderProblem ?? '時間をおいて再送してください'}。`);
     }
     return notices.length > 0 ? notices.join('\n') : null;
 }
 
 /** 招待メールの作成・送信と、送信元の設定 */
-export default function InvitationEditor({ groupId, eventId, invitation, initialSmtpSetting, visitorListSharing }: {
+export default function InvitationEditor({ groupId, eventId, invitation, senderSetting, visitorListSharing }: {
     groupId: string;
     eventId: string;
     /** 保存済みの招待メール（未作成の場合は null） */
     invitation: Invitation | null;
-    initialSmtpSetting: SmtpSetting;
+    /** 保存済みの送信元の設定 */
+    senderSetting: MailSenderSetting;
     /** 出席者の一覧の共有が有効か */
     visitorListSharing: boolean;
 }) {
+    const router = useRouter();
     const [mode, setMode] = useState<Mode>(getInitialMode(invitation));
 
     const [mail, setMail] = useState<EventMail>({
         title: invitation?.title ?? '',
         body: invitation?.content ?? '',
     });
+    const [hasUnsavedMail, setHasUnsavedMail] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [isSending, setIsSending] = useState(false);
     const [saveState, setSaveState] = useState<SaveState>('idle');
@@ -135,15 +103,14 @@ export default function InvitationEditor({ groupId, eventId, invitation, initial
     const [editorKey, setEditorKey] = useState(0);
     const [forceAdvanced, setForceAdvanced] = useState(Boolean(invitation?.customJson));
 
-    const [smtpSetting, setSmtpSetting] = useState<SmtpSettingState>(() => toSmtpSettingState(initialSmtpSetting));
-    const [smtpState, setSmtpState] = useState<SaveState>('idle');
-    const [smtpError, setSmtpError] = useState('');
+    const sender = useMailSenderSettings(groupId, eventId, senderSetting);
 
     const canEdit = mode !== 'view';
 
     const handleEditorChange = useCallback(({ json, html }: { json: JSONContent; html: string }) => {
         setCustomJson(json);
         setCustomHtml(html);
+        setHasUnsavedMail(true);
         setSaveState('idle');
     }, []);
 
@@ -152,58 +119,6 @@ export default function InvitationEditor({ groupId, eventId, invitation, initial
         setEditorSeed(customJson ?? plainTextToDocument(mail.body));
         setEditorKey((previous) => previous + 1);
         setIsOpenEditor(true);
-    };
-
-    const handleSaveSmtp = async (): Promise<boolean> => {
-        if (smtpSetting.enabled) {
-            const parsed = Number.parseInt(smtpSetting.port, 10);
-            if (Number.isNaN(parsed) || parsed <= 0) {
-                setSmtpError('ポート番号を正しく入力してください');
-                setSmtpState('error');
-                setTimeout(() => setSmtpState('idle'), 1200);
-                return false;
-            }
-        }
-
-        setSmtpState('saving');
-        setSmtpError('');
-        try {
-            const payload = smtpSetting.enabled
-                ? {
-                    enabled: true,
-                    host: smtpSetting.host.trim(),
-                    port: Number.parseInt(smtpSetting.port, 10),
-                    secure: smtpSetting.secure,
-                    user: smtpSetting.user.trim(),
-                    password: smtpSetting.password.trim() || undefined,
-                    fromName: smtpSetting.fromName.trim() || undefined,
-                    fromEmail: smtpSetting.fromEmail.trim() || undefined,
-                }
-                : { enabled: false };
-
-            const result = await saveSmtpSetting(groupId, eventId, payload);
-
-            if (!result.ok) {
-                setSmtpError(result.message);
-                setSmtpState('error');
-                return false;
-            }
-
-            setSmtpState('saved');
-            setSmtpSetting((previous) => ({
-                ...previous,
-                password: '',
-                hasPassword: payload.enabled ? (previous.hasPassword || Boolean(payload.password)) : false,
-            }));
-            return true;
-        } catch (e) {
-            console.error('Failed to save SMTP setting:', e);
-            setSmtpError('送信元設定の保存に失敗しました');
-            setSmtpState('error');
-            return false;
-        } finally {
-            setTimeout(() => setSmtpState('idle'), 1200);
-        }
     };
 
     /**
@@ -236,6 +151,7 @@ export default function InvitationEditor({ groupId, eventId, invitation, initial
                 setMail((previous) => ({ ...previous, body: basePayload.content ?? '' }));
                 setForceAdvanced(true);
             }
+            setHasUnsavedMail(false);
             return true;
         } catch (e) {
             console.error('Failed to save mail:', e);
@@ -258,8 +174,14 @@ export default function InvitationEditor({ groupId, eventId, invitation, initial
                 alert('メールの保存に失敗しました');
                 return;
             }
-            const smtpSaved = await handleSaveSmtp();
-            if (smtpSetting.enabled && !smtpSaved) return;
+        }
+        // 画面で選んでいる送信元と、実際の送信元が食い違わないようにする
+        if (sender.isDirty) {
+            const senderResult = await sender.save();
+            if (!senderResult.ok) {
+                alert(`送信元を保存できなかったため、送信しませんでした。\n${senderResult.message}`);
+                return;
+            }
         }
         setIsSending(true);
         try {
@@ -271,7 +193,9 @@ export default function InvitationEditor({ groupId, eventId, invitation, initial
                 setMode('view');
             } else {
                 console.error('Failed to send mail:', result.message);
-                alert('メールの送信に失敗しました');
+                alert(result.message);
+                // 送信時に見つかった送信元の問題を、送信元の設定にも表示する
+                router.refresh();
             }
         } catch (e) {
             console.error('Failed to send mail:', e);
@@ -279,6 +203,12 @@ export default function InvitationEditor({ groupId, eventId, invitation, initial
         } finally {
             setIsSending(false);
         }
+    };
+
+    /** Gmailの連携のために画面を離れる前に、編集中のメールを下書きとして保存する */
+    const handleBeforeConnect = async (): Promise<boolean> => {
+        if (!canEdit || !hasUnsavedMail || await handleSave()) return true;
+        return globalThis.confirm('編集中のメールを保存できませんでした。編集した内容を破棄して、連携に進みますか？');
     };
 
     const switchToNormalMode = async () => {
@@ -309,12 +239,7 @@ export default function InvitationEditor({ groupId, eventId, invitation, initial
         }
     };
 
-    const changeSmtpSetting = <K extends keyof SmtpSettingState>(key: K, value: SmtpSettingState[K]) => {
-        setSmtpSetting((previous) => ({ ...previous, [key]: value }));
-    };
-
-    const isBusy = isSaving || isSending;
-    const isSmtpDisabled = !canEdit || isBusy;
+    const isBusy = isSaving || isSending || sender.isSaving;
     // 高度な編集で保存したメールは、リッチエディタを開いているときのみ編集できる
     const isMailDisabled = !canEdit || (forceAdvanced && !isOpenEditor);
 
@@ -330,6 +255,7 @@ export default function InvitationEditor({ groupId, eventId, invitation, initial
                         disabled={isMailDisabled}
                         onChange={(e) => {
                             setMail({ ...mail, title: e.target.value });
+                            setHasUnsavedMail(true);
                             setSaveState('idle');
                         }}
                     />
@@ -356,6 +282,7 @@ export default function InvitationEditor({ groupId, eventId, invitation, initial
                             disabled={isMailDisabled}
                             onChange={(e) => {
                                 setMail({ ...mail, body: e.target.value });
+                                setHasUnsavedMail(true);
                                 setSaveState('idle');
                             }}
                             rows={12}
@@ -390,116 +317,14 @@ export default function InvitationEditor({ groupId, eventId, invitation, initial
                 </Alert>
             )}
 
-            <Card as="section" aria-label="送信元の設定">
-                <CardHeader
-                    title="送信元の設定"
-                    description="このイベントのメールを、独自のSMTPサーバーとメールアドレスから送信できます。"
-                >
-                    <Checkbox
-                        checked={smtpSetting.enabled}
-                        onChange={(e) => changeSmtpSetting('enabled', e.target.checked)}
-                        disabled={isSmtpDisabled}
-                    >
-                        独自のSMTPサーバーを使う
-                    </Checkbox>
-                </CardHeader>
+            <MailSenderSettings
+                sender={sender}
+                connectReturnPath={`/event/${groupId}/${eventId}/manage/invitation#mail-sender`}
+                disabled={isBusy}
+                onBeforeConnect={handleBeforeConnect}
+            />
 
-                {smtpSetting.enabled ? (
-                    <div className="mt-4 grid gap-4 md:grid-cols-2">
-                        <Field label="SMTPホスト">
-                            <Input
-                                type="text"
-                                value={smtpSetting.host}
-                                onChange={(e) => changeSmtpSetting('host', e.target.value)}
-                                disabled={isSmtpDisabled}
-                                placeholder="smtp.example.com"
-                            />
-                        </Field>
-                        <div className="grid grid-cols-[2fr_1fr] items-end gap-3">
-                            <Field label="ポート">
-                                <Input
-                                    type="number"
-                                    value={smtpSetting.port}
-                                    onChange={(e) => changeSmtpSetting('port', e.target.value)}
-                                    disabled={isSmtpDisabled}
-                                    placeholder="465"
-                                />
-                            </Field>
-                            <Checkbox
-                                checked={smtpSetting.secure}
-                                onChange={(e) => changeSmtpSetting('secure', e.target.checked)}
-                                disabled={isSmtpDisabled}
-                            >
-                                TLS
-                            </Checkbox>
-                        </div>
-                        <Field label="ユーザー">
-                            <Input
-                                type="text"
-                                value={smtpSetting.user}
-                                onChange={(e) => changeSmtpSetting('user', e.target.value)}
-                                disabled={isSmtpDisabled}
-                                placeholder="user@example.com"
-                            />
-                        </Field>
-                        <Field
-                            label="パスワード"
-                            hint={smtpSetting.hasPassword && '空欄のままにすると保存済みのパスワードを保持します。'}
-                        >
-                            <Input
-                                type="password"
-                                value={smtpSetting.password}
-                                onChange={(e) => changeSmtpSetting('password', e.target.value)}
-                                disabled={isSmtpDisabled}
-                                placeholder={smtpSetting.hasPassword ? '未入力の場合は変更しません' : 'SMTPパスワード'}
-                            />
-                        </Field>
-                        <Field label="表示名 (From)">
-                            <Input
-                                type="text"
-                                value={smtpSetting.fromName}
-                                onChange={(e) => changeSmtpSetting('fromName', e.target.value)}
-                                disabled={isSmtpDisabled}
-                                placeholder="Tap'n出欠"
-                            />
-                        </Field>
-                        <Field
-                            label="送信元メールアドレス"
-                            hint="空欄の場合はSMTPユーザーを使用します。"
-                        >
-                            <Input
-                                type="email"
-                                value={smtpSetting.fromEmail}
-                                onChange={(e) => changeSmtpSetting('fromEmail', e.target.value)}
-                                disabled={isSmtpDisabled}
-                                placeholder="省略時はユーザーを利用"
-                            />
-                        </Field>
-                    </div>
-                ) : (
-                    <Message tone="muted" className="mt-3">Tap&apos;n出欠の標準のサーバーから送信します。</Message>
-                )}
-
-                {smtpError && <Message tone="error" className="mt-3">{smtpError}</Message>}
-
-                <div className="mt-4 flex flex-wrap items-center gap-3">
-                    <Button
-                        variant="secondary"
-                        onClick={() => void handleSaveSmtp()}
-                        disabled={isSmtpDisabled || smtpState === 'saving'}
-                    >
-                        {smtpState === 'saving' ? '保存中…' : '送信元設定を保存'}
-                    </Button>
-                    <Button
-                        variant="ghost"
-                        onClick={() => setSmtpSetting(DEFAULT_SMTP_SETTING)}
-                        disabled={isSmtpDisabled}
-                    >
-                        既定設定に戻す
-                    </Button>
-                    {smtpState === 'saved' && <Message tone="success">保存しました</Message>}
-                </div>
-            </Card>
+            {isSending && <SendingNotice />}
 
             <footer className="flex flex-wrap items-center gap-3">
                 {canEdit ? (
@@ -523,7 +348,7 @@ export default function InvitationEditor({ groupId, eventId, invitation, initial
                 ) : (
                     <>
                         <Message tone="muted">再送すると、参加者全員にもう一度メールが届きます。</Message>
-                        <Button onClick={handleSend} disabled={isSending}>
+                        <Button onClick={handleSend} disabled={isBusy}>
                             {isSending ? '再送中…' : '招待メールを再送'}
                         </Button>
                     </>

@@ -177,6 +177,8 @@ export const eventSmtpSettings = pgTable('event_smtp_settings', {
     password: text('password').notNull(),
     fromName: text('from_name'),
     fromEmail: text('from_email'),
+    /** 送信元として使うか（別の送信元に切り替えても入力した値を失わないよう、設定は残す） */
+    isEnabled: boolean('is_enabled').notNull().default(true),
     ...timestamps(),
 }, (t) => [
     fk({ name: 'event_smtp_settings_event_id_fkey', columns: [t.eventId], foreignColumns: [events.id] }),

@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import SendingNotice from '@/components/sendingNotice';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
@@ -50,14 +51,15 @@ export default function MailSendForm({ groupId, eventId }: { groupId: string; ev
                 return;
             }
 
-            const { failed, undeliverable } = sendResult.data;
+            const { failed, undeliverable, senderProblem } = sendResult.data;
             const undeliverableNotice = undeliverable > 0
                 ? `（うち${undeliverable}件は宛先不明などによる不達。管理ダッシュボードで確認してください）`
                 : '';
+            const senderNotice = senderProblem ? `。${senderProblem}` : '';
             setResult({
                 ok: true,
                 message: failed > 0
-                    ? `メールを送信しました（${failed}件は送信に失敗しました${undeliverableNotice}）`
+                    ? `メールを送信しました（${failed}件は送信に失敗しました${undeliverableNotice}）${senderNotice}`
                     : 'メールを送信しました',
             });
             setContent('');
@@ -101,6 +103,7 @@ export default function MailSendForm({ groupId, eventId }: { groupId: string; ev
                     />
                 </Field>
                 {result && <Alert tone={result.ok ? 'success' : 'error'} role="status">{result.message}</Alert>}
+                {isSending && <SendingNotice />}
                 <Button type="submit" disabled={isSending}>{isSending ? '送信中…' : 'メールを送信'}</Button>
             </form>
         </Card>

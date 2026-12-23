@@ -65,6 +65,17 @@ export function describeDeliveryError(error: unknown): string {
 
 
 /**
+ * 送信エラーのうち、イベントの送信元に原因があるものを探す。
+ *
+ * @param errors - 送信時に発生したエラー
+ * @returns 利用者に表示する原因と対処（送信元に原因がない場合は `null`）
+ */
+export function findSenderProblem(errors: unknown[]): string | null {
+    return errors.find((error) => error instanceof MailSenderUnavailableError)?.message ?? null;
+}
+
+
+/**
  * 送信に失敗したことを、利用者に表示するためのメッセージに変換する。
  *
  * @param errors - 送信時に発生したエラー
@@ -72,7 +83,7 @@ export function describeDeliveryError(error: unknown): string {
  * @returns 送信元に原因がある場合はその原因、それ以外は `fallback`
  */
 export function describeSendFailure(errors: unknown[], fallback: string): string {
-    return errors.find((error) => error instanceof MailSenderUnavailableError)?.message ?? fallback;
+    return findSenderProblem(errors) ?? fallback;
 }
 
 

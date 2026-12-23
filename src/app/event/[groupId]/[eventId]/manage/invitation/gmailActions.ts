@@ -64,18 +64,3 @@ export async function setMyGmailAsSender(groupId: string, eventId: string, fromN
     refresh();
     return success();
 }
-
-
-/**
- * イベントの送信元をGmailから元の設定（SMTPサーバー）に戻す。
- *
- * @param groupId - グループID
- * @param eventId - イベントID
- */
-export async function clearGmailSender(groupId: string, eventId: string): Promise<ActionResult> {
-    await requireEventManager(groupId, eventId);
-    const database = await getDatabase();
-    await database.delete(eventGmailSettings).where(eq(eventGmailSettings.eventId, eventId));
-    refresh();
-    return success();
-}

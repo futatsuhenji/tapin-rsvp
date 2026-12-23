@@ -11,7 +11,7 @@ import { attendances, events, receptions, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { openEventMailSender } from '@/utils/eventMail';
-import { describeSendFailure, recordDeliveryResults, sendMails } from '@/utils/mailSender';
+import { describeSendFailure, findSenderProblem, recordDeliveryResults, sendMails } from '@/utils/mailSender';
 import { buildAnnouncementMail } from '@/utils/mailTemplates';
 
 import type { Database } from '@/lib/database';
@@ -72,7 +72,7 @@ async function collectRecipients(
  * @param title - 件名
  * @param content - 本文
  * @param target - 送信対象（全員・参加予定者・参加者）
- * @returns 送信件数と、送信に失敗した件数
+ * @returns 送信件数と、送信に失敗した件数・送信元の問題
  */
 export async function sendMemberMail(
     groupId: string,
@@ -80,7 +80,7 @@ export async function sendMemberMail(
     title: string,
     content: string,
     target: MailTarget,
-): Promise<ActionResult<{ recipients: number; failed: number; undeliverable: number }>> {
+): Promise<ActionResult<{ recipients: number; failed: number; undeliverable: number; senderProblem: string | null }>> {
     await requireEventManager(groupId, eventId);
     const parsed = z.object({
         title: z.string().trim().min(1),
@@ -119,8 +119,14 @@ export async function sendMemberMail(
 
     const undeliverable = await recordDeliveryResults(eventId, result);
 
+    const errors = result.failed.map(({ error }) => error);
     if (result.sent.length === 0) {
-        return failure(describeSendFailure(result.failed.map(({ error }) => error), 'メールの送信に失敗しました'));
+        return failure(describeSendFailure(errors, 'メールの送信に失敗しました'));
     }
-    return success({ recipients: result.sent.length, failed: result.failed.length, undeliverable });
+    return success({
+        recipients: result.sent.length,
+        failed: errors.length,
+        undeliverable,
+        senderProblem: findSenderProblem(errors),
+    });
 }

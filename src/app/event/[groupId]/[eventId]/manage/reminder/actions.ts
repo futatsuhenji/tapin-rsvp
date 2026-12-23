@@ -11,7 +11,7 @@ import { attendances, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { openEventMailSender } from '@/utils/eventMail';
-import { describeSendFailure } from '@/utils/mailSender';
+import { describeSendFailure, findSenderProblem } from '@/utils/mailSender';
 import { buildReminderMail } from '@/utils/mailTemplates';
 
 import type { ActionResult } from '@/utils/action';
@@ -187,10 +187,12 @@ export async function sendReminder(
     }
 
     const failed = errors.length;
+    const senderProblem = findSenderProblem(errors);
+    const senderNotice = senderProblem ? `。${senderProblem}` : '';
     if (sent === 0) return failure(describeSendFailure(errors, 'リマインドの送信に失敗しました'));
     return success({
         message: failed > 0
-            ? `${sent}名にリマインドを送信しました（${failed}件は送信に失敗しました）`
+            ? `${sent}名にリマインドを送信しました（${failed}件は送信に失敗しました）${senderNotice}`
             : `${sent}名にリマインドを送信しました`,
         total: targets.length,
         sent,

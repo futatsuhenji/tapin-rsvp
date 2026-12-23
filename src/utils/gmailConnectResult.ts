@@ -35,6 +35,17 @@ export function parseGmailConnectResult(value: string | string[] | null | undefi
 
 
 /**
+ * Gmailの連携を始めるURLを生成する。外部サイトへ移動するため、`Link` ではなく `a` 要素で使用する。
+ *
+ * @param redirectPath - 連携後に戻るサイト内のパス
+ * @returns 連携を始めるURL
+ */
+export function buildGmailConnectUrl(redirectPath: string): string {
+    return `/api/auth/google/start?redirectUrl=${encodeURIComponent(redirectPath)}`;
+}
+
+
+/**
  * 戻り先のパスに、Gmail連携の結果を付ける。
  *
  * @param redirectPath - 戻り先のパス（検証済みのサイト内のパス）
