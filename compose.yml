@@ -39,11 +39,16 @@ services:
       SMTP_PORT: ${SMTP_PORT:?}
       SMTP_USER: ${SMTP_USER:?}
       SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET_FILE: /run/secrets/google_client_secret
+      ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
       DATABASE_URL_FILE: /run/secrets/database_url
       VALKEY_URL_FILE: /run/secrets/valkey_url
     secrets:
       - jwt_secret
       - smtp_password
+      - google_client_secret
+      - encryption_key
       - database_url
       - valkey_url
     ports:
@@ -68,6 +73,11 @@ secrets:
     file: .secrets/jwt_secret
   smtp_password:
     file: .secrets/smtp_password
+  # Gmail連携を使わない場合は、ファイルを用意しなくても起動できるよう、空のファイルとして扱う
+  google_client_secret:
+    file: ${GOOGLE_CLIENT_SECRET_FILE:-/dev/null}
+  encryption_key:
+    file: ${ENCRYPTION_KEY_FILE:-/dev/null}
   database_url:
     file: .secrets/database_url
   postgres_password:

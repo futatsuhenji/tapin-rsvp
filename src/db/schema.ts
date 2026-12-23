@@ -232,6 +232,43 @@ export const reminderSchedules = pgTable('reminder_schedules', {
 ]);
 
 
+/** Gmail連携（ユーザーごとに1つ） */
+export const gmailConnections = pgTable('gmail_connections', {
+    userId: text('user_id').primaryKey(),
+    /** GoogleアカウントのID（メールアドレスは変わり得るため、同じアカウントかどうかはこの値で判定する） */
+    googleAccountId: text('google_account_id').notNull(),
+    email: text('email').notNull(),
+    /** リフレッシュトークン（`src/lib/encryption.ts` で暗号化した値） */
+    refreshToken: text('refresh_token').notNull(),
+    connectedAt: timestamptz('connected_at').notNull(),
+    /** 失効（Google側での取り消しなど）を検出した日時 */
+    invalidatedAt: timestamptz('invalidated_at'),
+    ...timestamps(),
+}, (t) => [
+    foreignKey({ name: 'gmail_connections_user_id_fkey', columns: [t.userId], foreignColumns: [users.id] })
+        .onDelete('cascade').onUpdate('cascade'),
+]);
+
+
+/**
+ * イベントのメールの送信元とするGmail（SMTP設定より優先する）。
+ *
+ * 連携が解除されても、黙って別の送信元に切り替わらないよう、設定は残す。
+ */
+export const eventGmailSettings = pgTable('event_gmail_settings', {
+    eventId: text('event_id').primaryKey(),
+    /** Gmailを連携した管理者 */
+    userId: text('user_id').notNull(),
+    /** 設定した時点で連携していたGoogleアカウントのID */
+    googleAccountId: text('google_account_id').notNull(),
+    fromName: text('from_name'),
+    ...timestamps(),
+}, (t) => [
+    fk({ name: 'event_gmail_settings_event_id_fkey', columns: [t.eventId], foreignColumns: [events.id] }),
+    fk({ name: 'event_gmail_settings_user_id_fkey', columns: [t.userId], foreignColumns: [users.id] }),
+]);
+
+
 /** アンケート */
 export const surveys = pgTable('surveys', {
     id: cuidId(),
