@@ -10,8 +10,8 @@ import { AttendanceType } from '@/db/enums';
 import { attendances, events, receptions, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
-import { getEventMailSender } from '@/utils/eventMail';
-import { recordDeliveryResults, sendMails } from '@/utils/mailSender';
+import { openEventMailSender } from '@/utils/eventMail';
+import { describeSendFailure, recordDeliveryResults, sendMails } from '@/utils/mailSender';
 import { buildAnnouncementMail } from '@/utils/mailTemplates';
 
 import type { Database } from '@/lib/database';
@@ -104,7 +104,9 @@ export async function sendMemberMail(
     const recipients = await collectRecipients(database, eventId, parsed.data.target);
     if (recipients.size === 0) return failure('送信対象がありません');
 
-    const sender = await getEventMailSender(database, eventId);
+    const opened = await openEventMailSender(database, eventId);
+    if (!opened.ok) return opened;
+    const sender = opened.data;
     const body = buildAnnouncementMail(parsed.data.content);
 
     const result = await sendMails(
@@ -117,6 +119,8 @@ export async function sendMemberMail(
 
     const undeliverable = await recordDeliveryResults(eventId, result);
 
-    if (result.sent.length === 0) return failure('メールの送信に失敗しました');
+    if (result.sent.length === 0) {
+        return failure(describeSendFailure(result.failed.map(({ error }) => error), 'メールの送信に失敗しました'));
+    }
     return success({ recipients: result.sent.length, failed: result.failed.length, undeliverable });
 }

@@ -10,7 +10,8 @@ import { AttendanceType } from '@/db/enums';
 import { attendances, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
-import { getEventMailSender } from '@/utils/eventMail';
+import { openEventMailSender } from '@/utils/eventMail';
+import { describeSendFailure } from '@/utils/mailSender';
 import { buildReminderMail } from '@/utils/mailTemplates';
 
 import type { ActionResult } from '@/utils/action';
@@ -147,10 +148,12 @@ export async function sendReminder(
     const schedule = [formatDateTime(event.startsAt), formatDateTime(event.endsAt)].filter(Boolean).join(' 〜 ');
     const deadline = formatDateTime(event.registrationEndsAt);
     const subject = `【リマインド】${event.eventMail.title}`;
-    const sender = await getEventMailSender(database, eventId);
+    const opened = await openEventMailSender(database, eventId);
+    if (!opened.ok) return opened;
+    const sender = opened.data;
 
     let sent = 0;
-    let failed = 0;
+    const errors: unknown[] = [];
     try {
         for (const target of targets) {
             const body = buildReminderMail({
@@ -176,14 +179,15 @@ export async function sendReminder(
                 sent += 1;
             } catch (e) {
                 console.error(`Failed to send reminder to ${target.user.email}:`, e);
-                failed += 1;
+                errors.push(e);
             }
         }
     } finally {
         sender.close();
     }
 
-    if (sent === 0) return failure('リマインドの送信に失敗しました');
+    const failed = errors.length;
+    if (sent === 0) return failure(describeSendFailure(errors, 'リマインドの送信に失敗しました'));
     return success({
         message: failed > 0
             ? `${sent}名にリマインドを送信しました（${failed}件は送信に失敗しました）`

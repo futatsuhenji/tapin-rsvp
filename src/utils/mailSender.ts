@@ -8,6 +8,7 @@ import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { attendances } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { MAIL_MAX_CONNECTIONS } from '@/lib/nodemailer';
+import { MailSenderUnavailableError } from '@/utils/mailSenderError';
 
 import type { MailSender } from '@/utils/eventMail';
 
@@ -15,6 +16,8 @@ import type { MailSender } from '@/utils/eventMail';
 /** 送信するメール */
 export type MailMessage = {
     to: string;
+    /** 返信先（省略した場合は送信元に返信される） */
+    replyTo?: string;
     subject: string;
     html?: string;
     text?: string;
@@ -58,6 +61,18 @@ export function describeDeliveryError(error: unknown): string {
     const { response, message } = (error ?? {}) as { response?: unknown; message?: unknown };
     const text = typeof response === 'string' && response ? response : String(message ?? error);
     return text.slice(0, MAX_DELIVERY_ERROR_LENGTH);
+}
+
+
+/**
+ * 送信に失敗したことを、利用者に表示するためのメッセージに変換する。
+ *
+ * @param errors - 送信時に発生したエラー
+ * @param fallback - 送信元に原因がない場合に表示するメッセージ
+ * @returns 送信元に原因がある場合はその原因、それ以外は `fallback`
+ */
+export function describeSendFailure(errors: unknown[], fallback: string): string {
+    return errors.find((error) => error instanceof MailSenderUnavailableError)?.message ?? fallback;
 }
 
 
