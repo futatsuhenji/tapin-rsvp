@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { sendReminder } from '../actions';
 import type { ReminderStatus } from '../actions';
 import RefreshButton from '@/components/refreshButton';
+import SendingNotice from '@/components/sendingNotice';
 import { Button } from '@/components/ui/button';
 import { Card, Fact, Facts } from '@/components/ui/card';
 import { Field, Textarea } from '@/components/ui/form';
@@ -72,6 +73,7 @@ export default function ReminderForm({ groupId, eventId, status }: {
                     <Alert tone={result.ok ? 'success' : 'error'} role="status" className="mt-4">{result.message}</Alert>
                 )}
 
+                {isSending && <SendingNotice className="mt-4" />}
                 <Button className="mt-6" onClick={() => void handleSend()} disabled={!canSend}>
                     {isSending ? '送信中…' : sendLabel}
                 </Button>
