@@ -8,6 +8,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 
 import Breadcrumbs from '@/components/breadcrumbs';
+import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
 /** 管理画面のページ */
@@ -15,6 +16,8 @@ export type ManageTab = {
     /** 管理画面の最初のページからの相対パス */
     path: string;
     label: string;
+    /** 未読の件数 */
+    unread?: number;
 };
 
 /** 管理対象の名前と、管理画面のページを切り替えるタブ */
@@ -70,6 +73,12 @@ export default function ManageHeader({ label, title, basePath, tabs, breadcrumbs
                                         )}
                                     >
                                         {tab.label}
+                                        {tab.unread ? (
+                                            <Badge tone="alert" className="ml-1.5 px-1.5">
+                                                <span className="sr-only">未読</span>
+                                                {tab.unread}
+                                            </Badge>
+                                        ) : null}
                                     </Link>
                                 </li>
                             );
