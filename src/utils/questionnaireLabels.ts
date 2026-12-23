@@ -12,7 +12,7 @@ export const QUESTIONNAIRE_TYPE_LABELS: Record<QuestionnaireType, string> = {
 
 /** 設問の形式の表記 */
 export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
-    single: '選択式（1つ選ぶ）',
+    single: '選択式',
     multiple: '複数選択',
     text: '自由記述',
 };
@@ -25,4 +25,4 @@ export const SURVEY_STATUS_LABELS: Record<SurveyStatus, string> = {
 };
 
 /** 記名式であることの案内（回答画面と案内メールに記載する） */
-export const NAMED_RESPONSE_NOTICE = 'このアンケートは記名式です。主催者は、誰の回答かを確認できます。';
+export const NAMED_RESPONSE_NOTICE = 'このアンケートは記名式です。';
