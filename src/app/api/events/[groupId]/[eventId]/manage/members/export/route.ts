@@ -48,7 +48,7 @@ export async function GET(
                     details: true,
                 },
                 with: { user: { columns: { id: true, name: true, email: true } } },
-                orderBy: [asc(attendances.createdAt)],
+                orderBy: [asc(attendances.createdAt), asc(attendances.userId)],
             },
             receptions: { columns: { visitorId: true, isRecepted: true } },
             feeReceipts: { columns: { visitorId: true, amount: true, receipted: true } },

@@ -192,7 +192,10 @@ export async function getManageData(groupId: string, eventId: string): Promise<M
     // 回答の更新によって項目の順序が変わらないよう、参加者を追加した順に集める
     const detailLabels = role === AdministratorRole.VIEWER
         ? []
-        : collectDetailLabels(event.attendances.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()));
+        : collectDetailLabels(event.attendances.toSorted((a, b) => (
+            // 一括で追加した参加者は、追加した日時が同じになる
+            a.createdAt.getTime() - b.createdAt.getTime() || a.user.id.localeCompare(b.user.id)
+        )));
 
     const openedCount = event.attendances.filter((attendance) => attendance.isMailOpened).length;
     const undeliverableCount = event.attendances.filter((attendance) => attendance.deliveryFailedAt).length;
