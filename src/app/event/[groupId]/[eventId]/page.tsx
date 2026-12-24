@@ -5,6 +5,7 @@ import { and, eq } from 'drizzle-orm';
 import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
 
+import EventTimetable from './_components/eventTimetable';
 import EventParticipantPage from './client';
 import type { AttendancePayload, AttendanceStatus, EventPayload, ManageInfo } from './client';
 import { AttendanceType } from '@/db/enums';
@@ -202,6 +203,7 @@ export default async function EventParticipantRoute({
             initialManageInfo={initialManageInfo}
             onAttendanceSave={saveAttendance}
             showReceptionCode={requester !== null && !requester.scoped}
+            timetable={<EventTimetable eventId={eventId} period={initialEvent} />}
         />
     );
 }

@@ -65,6 +65,7 @@ export default function EventParticipantPage({
     initialManageInfo,
     onAttendanceSave,
     showReceptionCode,
+    timetable,
 }: {
     groupId: string;
     eventId: string;
@@ -72,6 +73,8 @@ export default function EventParticipantPage({
     initialAttendance: AttendancePayload | null;
     initialManageInfo: ManageInfo;
     showReceptionCode: boolean;
+    /** 当日のタイムテーブル */
+    timetable: React.ReactNode;
     onAttendanceSave: (groupId: string, eventId: string, status: AttendanceStatus, comment: string) => Promise<AttendancePayload | null>;
 }) {
     const [event] = useState<EventPayload>(initialEvent);
@@ -158,6 +161,8 @@ export default function EventParticipantPage({
                     <p className="mt-5 leading-relaxed whitespace-pre-wrap wrap-anywhere">{event.description}</p>
                 )}
             </header>
+
+            {timetable}
 
             {/* 回答を締め切った後は、当日に使う受付用QRコードを先に表示する */}
             <div className={cn('mt-8 flex gap-6', registrationClosed ? 'flex-col-reverse' : 'flex-col')}>
