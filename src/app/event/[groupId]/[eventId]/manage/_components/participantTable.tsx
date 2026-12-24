@@ -9,6 +9,7 @@ import { removeMember } from '../actions';
 import type { ManageData } from '../actions';
 import AttendanceHistoryButton from './attendanceHistoryButton';
 import EditDetailsButton from './editDetailsButton';
+import ParticipantDetailList from '@/components/participantDetailList';
 import { AttendanceBadge, Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Message } from '@/components/ui/message';
@@ -56,16 +57,7 @@ export default function ParticipantTable({ groupId, eventId, attendees, detailLa
                             {attendee.email && (
                                 <p className="text-muted-foreground wrap-anywhere">{attendee.email}</p>
                             )}
-                            {attendee.details.length > 0 && (
-                                <dl className="mt-1 max-w-xs space-y-0.5 text-xs leading-relaxed">
-                                    {attendee.details.map(({ label, value }) => (
-                                        <div key={label} className="wrap-anywhere">
-                                            <dt className="inline text-muted-foreground">{label}: </dt>
-                                            <dd className="inline whitespace-pre-wrap">{value}</dd>
-                                        </div>
-                                    ))}
-                                </dl>
-                            )}
+                            <ParticipantDetailList details={attendee.details} />
                         </TableCell>
                         <TableCell label="回答">
                             <div className="flex flex-wrap gap-1.5">
