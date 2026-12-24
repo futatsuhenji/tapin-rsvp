@@ -237,7 +237,14 @@ export const surveys = pgTable('surveys', {
     id: cuidId(),
     eventId: text('event_id').notNull(),
     type: surveyType('type').notNull(),
+    /** 種別ごとの内容（PRE_EVENT・POST_EVENTの形式は `src/utils/questionnaire.ts` で定義） */
     data: jsonb('data').notNull(),
+    /** 回答の受付を開始した日時（nullなら下書き） */
+    publishedAt: timestamptz('published_at'),
+    /** 回答の締切（nullなら締切なし） */
+    closesAt: timestamptz('closes_at'),
+    /** 管理者が受付を終了した日時 */
+    closedAt: timestamptz('closed_at'),
     ...timestamps(),
 }, (t) => [
     fk({ name: 'surveys_event_id_fkey', columns: [t.eventId], foreignColumns: [events.id] }),

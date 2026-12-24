@@ -18,6 +18,7 @@ const TABS: readonly ManageTab[] = [
     { path: '/invitation', label: '招待メール' },
     { path: '/reminder', label: 'リマインド' },
     { path: '/mailsend', label: 'お知らせメール' },
+    { path: '/surveys', label: 'アンケート' },
     { path: '/receptions', label: '当日受付' },
     { path: '/administrators', label: '管理者' },
 ];

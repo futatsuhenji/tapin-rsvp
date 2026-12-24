@@ -181,6 +181,55 @@ export function buildAnnouncementMail(content: string): MailBody {
 
 
 /**
+ * アンケートなど、参加者に回答を依頼するメールの本文を生成する。
+ *
+ * @param content - 依頼の内容と、回答ページへのリンク
+ * @returns メールの本文
+ */
+export function buildSurveyMail({ userName, summary, title, description, deadline, message, note, buttonLabel, url }: {
+    userName: string;
+    /** 何への回答を依頼するかを伝える文 */
+    summary: string;
+    title: string;
+    description?: string;
+    deadline: string | null;
+    /** 管理者が追記したメッセージ */
+    message?: string;
+    /** 回答の扱いなどの補足 */
+    note?: string;
+    buttonLabel: string;
+    /** 参加者ごとの回答ページのURL */
+    url: string;
+}): MailBody {
+    const greeting = `${userName} 様`;
+    return {
+        html: mailDocument({
+            preheader: deadline ? `締切: ${deadline}` : summary,
+            body: [
+                mailText(`${greeting}\n\n${summary}`),
+                message && mailText(message),
+                mailHeading(title),
+                description && mailText(description),
+                mailDetails([{ label: '締切', value: deadline }]),
+                mailButtons([{ label: buttonLabel, href: url, primary: true }]),
+                note && mailNote(note),
+            ].filter(Boolean).join(''),
+        }),
+        text: [
+            greeting,
+            summary,
+            message,
+            title,
+            description,
+            deadline && `締切: ${deadline}`,
+            `${buttonLabel}: ${url}`,
+            note,
+        ].filter(Boolean).join('\n\n'),
+    };
+}
+
+
+/**
  * 出欠の回答控えの本文を生成する。
  *
  * @param source - リンクの生成に用いる情報と、回答の内容

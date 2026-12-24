@@ -71,3 +71,18 @@ export const buildEventPageLink = ({ origin, groupId, eventId, token }: {
     token,
     redirectPath: `/event/${encodeURIComponent(groupId)}/${encodeURIComponent(eventId)}`,
 });
+
+
+/**
+ * アンケートの回答ページのパスを生成する。
+ *
+ * @param groupId - イベントグループID
+ * @param eventId - イベントID
+ * @param surveyId - アンケートID
+ * @returns パス
+ */
+export const buildSurveyPath = ({ groupId, eventId, surveyId }: {
+    groupId: string;
+    eventId: string;
+    surveyId: string;
+}): string => `/event/${[groupId, eventId, 'surveys', surveyId].map((part) => encodeURIComponent(part)).join('/')}`;
