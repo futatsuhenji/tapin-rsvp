@@ -66,6 +66,8 @@ export default function EventParticipantPage({
     onAttendanceSave,
     showReceptionCode,
     timetable,
+    isAttendancePending,
+    scheduleSection,
     surveySection,
 }: {
     groupId: string;
@@ -76,6 +78,10 @@ export default function EventParticipantPage({
     showReceptionCode: boolean;
     /** 当日のタイムテーブル */
     timetable: ReactNode;
+    /** 日程が決まるまで、出欠の回答を受け付けないか */
+    isAttendancePending: boolean;
+    /** 日程調整への回答の案内（サーバーで描画したもの） */
+    scheduleSection?: ReactNode;
     /** 回答できるアンケートの案内（サーバーで描画したもの） */
     surveySection?: ReactNode;
     onAttendanceSave: (groupId: string, eventId: string, status: AttendanceStatus, comment: string) => Promise<AttendancePayload | null>;
@@ -170,7 +176,9 @@ export default function EventParticipantPage({
             {/* 回答を締め切った後は、当日に使う受付用QRコードを先に表示する */}
             <div className={cn('mt-8 flex gap-6', registrationClosed ? 'flex-col-reverse' : 'flex-col')}>
                 <div className="space-y-6">
-                    {attendance ? (
+                    {scheduleSection}
+
+                    {!isAttendancePending && (attendance ? (
                         <Card as="section">
                             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                                 <h2 className="text-xl font-bold">{registrationClosed ? 'あなたの回答' : '出欠を回答する'}</h2>
@@ -269,7 +277,7 @@ export default function EventParticipantPage({
                                 {showReceptionCode ? '参加登録へ進む' : 'ログイン'}
                             </ButtonLink>
                         </Card>
-                    )}
+                    ))}
 
                     {surveySection}
 
@@ -291,7 +299,7 @@ export default function EventParticipantPage({
                 </div>
 
                 {/* ログイン中の参加者のみ（出欠登録用トークンでは表示しない） */}
-                {showReceptionCode && attendance && attendance.status !== 'ABSENCE' && (
+                {showReceptionCode && !isAttendancePending && attendance && attendance.status !== 'ABSENCE' && (
                     <Card as="section" className="flex flex-col items-center gap-5 sm:flex-row sm:items-start">
                         <Image
                             src={`/api/events/${groupId}/${eventId}/reception-code`}

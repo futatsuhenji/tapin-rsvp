@@ -14,6 +14,7 @@ import type { ManageTab } from '@/components/manageHeader';
 const TABS: readonly ManageTab[] = [
     { path: '', label: '出欠状況' },
     { path: '/event', label: 'イベント情報' },
+    { path: '/schedule', label: '日程調整' },
     { path: '/timetable', label: 'タイムテーブル' },
     { path: '/invitation', label: '招待メール' },
     { path: '/reminder', label: 'リマインド' },

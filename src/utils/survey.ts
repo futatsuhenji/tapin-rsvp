@@ -181,7 +181,7 @@ export async function saveSurveyResponse(
         // 検証してから保存するまでの間に、設問の変更・受付の終了・削除が行われないようにする
         const [survey] = await tx.select().from(surveys).where(whereSurvey(locator)).for('share');
         const status = survey ? getSurveyStatus(survey) : 'draft';
-        if (status === 'draft') return failure('アンケートが見つかりません');
+        if (status === 'draft') return failure('回答先が見つかりません。ページを読み込み直してください');
         if (status === 'closed') return failure('受付を終了したため、回答を保存できませんでした');
 
         const data = buildData(survey);
@@ -286,6 +286,6 @@ export async function sendSurveyMails(
         })),
     ).finally(() => sender.close());
     const undeliverable = await recordDeliveryResults(eventId, result);
-    if (result.sent.length === 0) return failure('案内メールの送信に失敗しました');
+    if (result.sent.length === 0) return failure('メールの送信に失敗しました');
     return success({ sent: result.sent.length, failed: result.failed.length, undeliverable });
 }

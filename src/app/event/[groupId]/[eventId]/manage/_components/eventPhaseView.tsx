@@ -24,6 +24,7 @@ const PHASE_GUIDES: Record<EventPhase, { description: string; tasks: Task[] }> =
         tasks: [
             { label: 'イベントの日時・場所・回答期限を設定する', target: '/manage/event' },
             { label: '参加者を追加する（個別追加・CSVインポート）', target: '#participants' },
+            { label: '日時が決まっていない場合は、日程調整で参加者の都合を聞く', target: '/manage/schedule' },
             { label: '一緒に管理する管理者を追加する', target: '/manage/administrators' },
             { label: '招待メールを作成して送信する', target: '/manage/invitation' },
         ],
