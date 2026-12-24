@@ -8,6 +8,7 @@ import 'server-only';
 import { z } from 'zod';
 
 import { SurveyType } from '@/db/enums';
+import { logger } from '@/lib/logger';
 import { failure, success } from '@/utils/action';
 
 import type { ActionResult } from '@/utils/action';
@@ -88,7 +89,7 @@ export type QuestionnaireAnswers = z.infer<typeof answersSchema>;
 export function parseQuestionnaire(data: unknown): Questionnaire | null {
     const parsed = questionnaireSchema.safeParse(data);
     if (parsed.success) return parsed.data;
-    console.error('Invalid survey data:', parsed.error);
+    logger.error({ err: parsed.error }, 'Invalid survey data');
     return null;
 }
 
@@ -102,7 +103,7 @@ export function parseQuestionnaire(data: unknown): Questionnaire | null {
 export function parseQuestionnaireAnswers(data: unknown): QuestionnaireAnswers | null {
     const parsed = responseSchema.safeParse(data);
     if (parsed.success) return parsed.data.answers;
-    console.error('Invalid survey response data:', parsed.error);
+    logger.error({ err: parsed.error }, 'Invalid survey response data');
     return null;
 }
 

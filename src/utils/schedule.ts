@@ -11,6 +11,7 @@ import { z } from 'zod';
 
 import { SurveyType } from '@/db/enums';
 import { surveys } from '@/db/schema';
+import { logger } from '@/lib/logger';
 import { failure, success } from '@/utils/action';
 import { MAX_CANDIDATES, MAX_SCHEDULE_COMMENT_LENGTH, formatPeriod } from '@/utils/scheduleLabels';
 import { getSurveyStatus } from '@/utils/surveyStatus';
@@ -84,7 +85,7 @@ export type ScheduleSurvey = { survey: SurveyRow; schedule: Schedule };
 export function parseSchedule(data: unknown): Schedule | null {
     const parsed = scheduleSchema.safeParse(data);
     if (parsed.success) return parsed.data;
-    console.error('Invalid schedule data:', parsed.error);
+    logger.error({ err: parsed.error }, 'Invalid schedule data');
     return null;
 }
 
@@ -98,7 +99,7 @@ export function parseSchedule(data: unknown): Schedule | null {
 export function parseScheduleResponse(data: unknown): ScheduleResponse | null {
     const parsed = scheduleResponseSchema.safeParse(data);
     if (parsed.success) return parsed.data;
-    console.error('Invalid schedule response data:', parsed.error);
+    logger.error({ err: parsed.error }, 'Invalid schedule response data');
     return null;
 }
 

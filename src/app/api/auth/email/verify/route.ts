@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
+import { logger } from '@/lib/logger';
 import { sanitizeRedirectPath, setSessionCookie, validateEmailVerificationToken } from '@/utils/auth';
 
 import type { NextRequest } from 'next/server';
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
             .onConflictDoUpdate({ target: users.email, set: { updatedAt: sql`${users.updatedAt}` } })
             .returning({ id: users.id, email: users.email });
     } catch (e) {
-        console.error(e);
+        logger.error({ err: e }, 'Failed to verify email address');
         return NextResponse.json({ message: 'Invalid or expired token' }, { status: 400 });
     }
 

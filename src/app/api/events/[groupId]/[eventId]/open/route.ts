@@ -8,6 +8,7 @@ import { eq } from 'drizzle-orm';
 
 import { attendances } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
+import { logger } from '@/lib/logger';
 
 import type { NextRequest } from 'next/server';
 
@@ -40,10 +41,10 @@ export async function GET(request: NextRequest) {
             const database = await getDatabase();
             await database.update(attendances).set({ isMailOpened: true }).where(eq(attendances.secret, token));
         } catch (e) {
-            console.error('Failed to record mail open', e);
+            logger.error({ err: e }, 'Failed to record mail open');
         }
     } else {
-        console.warn('Missing parameters for mail open tracking');
+        logger.warn('Missing parameters for mail open tracking');
     }
 
     const logo = await getLogoImage();

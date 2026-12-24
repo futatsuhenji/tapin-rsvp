@@ -14,6 +14,7 @@ import { z } from 'zod';
 
 import { passkeys, users } from '@/db/schema';
 import { PgErrorCode, getDatabase, isPgError } from '@/lib/database';
+import { logger } from '@/lib/logger';
 import { getDefaultMailFrom, getMailTransporter } from '@/lib/nodemailer';
 import { getRedisClient } from '@/lib/redis';
 import { failure, requireUser, success } from '@/utils/action';
@@ -131,7 +132,7 @@ export async function confirmEmailChange(code: string): Promise<ActionResult> {
         });
     } catch (e) {
         // 変更前のアドレスは使えなくなっている場合があるため、通知に失敗しても変更は成功とする
-        console.error('Failed to notify the previous email address', e);
+        logger.error({ err: e }, 'Failed to notify the previous email address');
     }
 
     refresh();
@@ -248,7 +249,7 @@ export async function registerPasskey(credential: unknown): Promise<ActionResult
             requireUserVerification: false,
         });
     } catch (e) {
-        console.error('Failed to verify passkey registration', e);
+        logger.error({ err: e }, 'Failed to verify passkey registration');
         return failure('パスキーを登録できませんでした');
     }
     if (!verification.verified) return failure('パスキーを登録できませんでした');

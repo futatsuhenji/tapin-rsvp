@@ -7,6 +7,7 @@ import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 
 import { attendances } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
+import { logger } from '@/lib/logger';
 import { MAIL_MAX_CONNECTIONS } from '@/lib/nodemailer';
 
 import type { MailSender } from '@/utils/eventMail';
@@ -88,7 +89,7 @@ export async function sendMails<K>(
                 await sender.transporter.sendMail({ from: sender.from, ...job.message });
                 result.sent.push(job.key);
             } catch (e) {
-                console.error(`Failed to send mail to ${job.message.to}:`, e);
+                logger.error({ err: e, to: job.message.to }, 'Failed to send mail');
                 result.failed.push({ key: job.key, error: e });
             }
         }

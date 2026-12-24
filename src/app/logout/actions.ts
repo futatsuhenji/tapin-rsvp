@@ -5,6 +5,7 @@
 
 import { cookies } from 'next/headers';
 
+import { logger } from '@/lib/logger';
 import { revokeJwt, verifyJwt } from '@/utils/auth';
 
 
@@ -21,7 +22,7 @@ export async function logout(): Promise<void> {
             await revokeJwt(token, payload);
         } catch (e) {
             // 期限切れ・失効済みなど既に無効なトークンであれば、失効処理は不要
-            console.warn('Skipped revoking invalid JWT on logout:', e);
+            logger.warn({ err: e }, 'Skipped revoking invalid JWT on logout');
         }
     }
     cookieStore.delete('auth_token');

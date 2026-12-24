@@ -8,6 +8,7 @@ import { createHash, createHmac, randomInt, randomUUID } from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 
+import { logger } from '@/lib/logger';
 import { getRedisClient } from '@/lib/redis';
 import { getEnvironmentValueOrThrow } from '@/utils/environ';
 
@@ -377,7 +378,7 @@ export async function getJwtFromCookieStore(): Promise<JwtPayload | null> {
             const payload = await verifyJwt(token);
             return payload;
         } catch (e) {
-            console.error('JWT verification failed:', e);
+            logger.error({ err: e }, 'JWT verification failed');
             return null;
         }
     } else {

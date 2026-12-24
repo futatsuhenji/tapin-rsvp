@@ -8,6 +8,7 @@ import { and, eq, lt, sql } from 'drizzle-orm';
 import { ReminderScheduleStatus } from '@/db/enums';
 import { events, reminderSchedules } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
+import { logger } from '@/lib/logger';
 import { findReminderEvent, getUnavailableReason, sendReminderMails } from '@/utils/reminder';
 import { getReminderDueAt } from '@/utils/reminderTiming';
 
@@ -113,7 +114,7 @@ async function processDueReminders(): Promise<void> {
         try {
             outcome = await sendScheduledReminder(schedule);
         } catch (e) {
-            console.error(`Failed to send scheduled reminder ${schedule.id}:`, e);
+            logger.error({ err: e, scheduleId: schedule.id }, 'Failed to send scheduled reminder');
             outcome = { status: ReminderScheduleStatus.FAILED, reason: '送信中にエラーが発生しました' };
         }
         await database.update(reminderSchedules).set(outcome).where(eq(reminderSchedules.id, schedule.id));
@@ -135,7 +136,7 @@ export function startReminderScheduler(): void {
         try {
             await processDueReminders();
         } catch (e) {
-            console.error('Failed to process scheduled reminders:', e);
+            logger.error({ err: e }, 'Failed to process scheduled reminders');
         } finally {
             isRunning = false;
         }

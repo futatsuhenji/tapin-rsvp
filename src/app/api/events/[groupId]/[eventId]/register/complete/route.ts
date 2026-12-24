@@ -8,6 +8,7 @@ import { recordAttendanceHistory } from '@/utils/attendanceHistory';
 import { AttendanceType } from '@/db/enums';
 import { attendances, events, receptions, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
+import { logger } from '@/lib/logger';
 import { getJwtFromCookieStore } from '@/utils/auth';
 import { consumeRegistrationToken } from '@/utils/registration';
 
@@ -37,7 +38,7 @@ export async function GET(
     try {
         payload = await consumeRegistrationToken(token);
     } catch (e) {
-        console.error('Failed to consume registration token', e);
+        logger.error({ err: e }, 'Failed to consume registration token');
         return redirectToResult(groupId, eventId, 'token-invalid');
     }
 
@@ -85,7 +86,7 @@ export async function GET(
                 });
         });
     } catch (e) {
-        console.error('Failed to complete event registration', e);
+        logger.error({ err: e }, 'Failed to complete event registration');
         return redirectToResult(groupId, eventId, 'failed');
     }
 

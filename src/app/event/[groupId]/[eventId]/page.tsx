@@ -13,6 +13,7 @@ import type { AttendancePayload, AttendanceStatus, EventPayload, ManageInfo } fr
 import { AttendanceType } from '@/db/enums';
 import { attendances, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
+import { logger } from '@/lib/logger';
 import { buildEventPageLink } from '@/utils/attendance';
 import { recordAttendanceHistory } from '@/utils/attendanceHistory';
 import { getAttendanceTokenFromCookieStore, getJwtFromCookieStore } from '@/utils/auth';
@@ -103,7 +104,7 @@ async function saveAttendance(
             });
             confirmationMailSent = true;
         } catch (e) {
-            console.error('Failed to send attendance confirmation mail', e);
+            logger.error({ err: e }, 'Failed to send attendance confirmation mail');
         }
     }
     return {

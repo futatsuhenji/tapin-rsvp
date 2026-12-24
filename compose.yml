@@ -39,6 +39,7 @@ services:
     restart: always
     environment:
       NEXT_PUBLIC_APP_URL: http://localhost:3000
+      LOG_LEVEL: ${LOG_LEVEL:-info}
       JWT_SECRET_FILE: /run/secrets/jwt_secret
       SMTP_HOST: ${SMTP_HOST:?}
       SMTP_PORT: ${SMTP_PORT:?}

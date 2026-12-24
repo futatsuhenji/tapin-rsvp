@@ -5,6 +5,8 @@ import path from 'node:path';
 
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 
+import { logger } from '@/lib/logger';
+
 import type { Database } from '@/lib/database';
 
 
@@ -16,5 +18,5 @@ import type { Database } from '@/lib/database';
 export async function migrateDatabase(database: Database): Promise<void> {
     if (process.env.NODE_ENV !== 'production') return;
     await migrate(database, { migrationsFolder: path.join(process.cwd(), 'drizzle') });
-    console.log('Database migration completed successfully.');
+    logger.info('Database migration completed successfully.');
 }

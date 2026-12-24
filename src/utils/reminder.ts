@@ -8,6 +8,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import { AttendanceType } from '@/db/enums';
 import { attendances, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
+import { logger } from '@/lib/logger';
 import { TIME_ZONE } from '@/utils/dateTime';
 import { getEventMailSender } from '@/utils/eventMail';
 import { recordDeliveryResults, sendMails } from '@/utils/mailSender';
@@ -141,7 +142,7 @@ export async function sendReminderMails(
         await recordDeliveryResults(event.id, result);
     } catch (e) {
         // メールは送信済みのため、記録の失敗を送信の失敗として扱わない
-        console.error('Failed to record reminder delivery results:', e);
+        logger.error({ err: e }, 'Failed to record reminder delivery results');
     }
 
     return { total: targets.length, sent: result.sent.length, failed: result.failed.length };

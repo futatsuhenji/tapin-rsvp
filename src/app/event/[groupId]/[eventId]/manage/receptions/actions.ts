@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { AdministratorRole, AttendanceType } from '@/db/enums';
 import { attendances, eventFees, events, receptions, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
+import { logger } from '@/lib/logger';
 import { getMailTransporter } from '@/lib/nodemailer';
 import { failure, requireEventRole, success } from '@/utils/action';
 import { RECEPTION_EDIT_ROLES, RECEPTION_VIEW_ROLES, limitParticipantByRole } from '@/utils/administratorRole';
@@ -329,7 +330,7 @@ export async function updateReception(
                     text: `${attendance.user.name ?? ''} 様\n\nイベント「${event.name}」の会費を領収しました。\n領収金額: ${receipted} 円${remainingText}\n領収日時: ${receiptAtText}\n\n本メールにお心当たりがない場合はこのまま破棄してください。`,
                 })
                 .catch((e) => {
-                    console.error('Failed to send receipt email', e);
+                    logger.error({ err: e }, 'Failed to send receipt email');
                 });
         }
 

@@ -20,6 +20,7 @@ import {
     users,
 } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
+import { logger } from '@/lib/logger';
 import { failure, requireEventManager, requireEventRole, success } from '@/utils/action';
 import { ATTENDANCE_VIEW_ROLES, limitParticipantByRole } from '@/utils/administratorRole';
 import { parseCsv, resolveColumnIndex } from '@/utils/csv';
@@ -585,7 +586,7 @@ async function readImportRows(form: FormData): Promise<ActionResult<{
     try {
         rows = parseCsv(await file.text());
     } catch (e) {
-        console.error('Failed to parse CSV', e);
+        logger.error({ err: e }, 'Failed to parse CSV');
         return failure('CSVの形式が不正です');
     }
 

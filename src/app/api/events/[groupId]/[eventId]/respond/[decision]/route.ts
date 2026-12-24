@@ -9,6 +9,7 @@ import { and, eq } from 'drizzle-orm';
 import { AttendanceType } from '@/db/enums';
 import { attendances } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
+import { logger } from '@/lib/logger';
 import { recordAttendanceHistory } from '@/utils/attendanceHistory';
 import { buildAttendanceAuthUrl, buildAttendanceRespondPath } from '@/utils/attendance';
 import { getAttendanceTokenFromCookieStore, getJwtFromCookieStore } from '@/utils/auth';
@@ -95,7 +96,7 @@ export async function GET(
         });
     } catch (e) {
         // 回答自体は保存済みのため、確認メールの送信に失敗しても回答完了ページを表示する
-        console.error('Failed to send attendance confirmation mail', e);
+        logger.error({ err: e }, 'Failed to send attendance confirmation mail');
     }
 
     return redirectTo(`${eventPage}/response?decision=${decision}`);

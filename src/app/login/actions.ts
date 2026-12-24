@@ -12,6 +12,7 @@ import { z } from 'zod';
 
 import { passkeys, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
+import { logger } from '@/lib/logger';
 import { getMailTransporter } from '@/lib/nodemailer';
 import { getRedisClient } from '@/lib/redis';
 import { failure, success } from '@/utils/action';
@@ -171,7 +172,7 @@ export async function loginWithPasskey(
             requireUserVerification: false,
         });
     } catch (e) {
-        console.error('Failed to verify passkey authentication', e);
+        logger.error({ err: e }, 'Failed to verify passkey authentication');
         return failure('パスキーで認証できませんでした');
     }
     if (!verification.verified) return failure('パスキーで認証できませんでした');
