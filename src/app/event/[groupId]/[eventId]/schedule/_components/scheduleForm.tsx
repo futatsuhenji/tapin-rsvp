@@ -185,25 +185,23 @@ function CandidateField({ candidate, answer, isAdded, disabled, onChange }: {
                     <label
                         key={value}
                         className={cn(
-                            'flex min-h-16 cursor-pointer flex-col items-center justify-center gap-0.5',
+                            'relative flex min-h-16 cursor-pointer flex-col items-center justify-center gap-0.5',
                             'rounded-md border border-input px-1 py-2 text-center hover:bg-muted',
                             'has-disabled:cursor-not-allowed has-checked:border-primary has-checked:bg-accent',
                             'has-checked:ring-1 has-checked:ring-primary',
                             'has-focus-visible:outline-2 has-focus-visible:outline-offset-2 outline-ring',
                         )}
                     >
-                        <span className="flex items-center gap-2">
-                            <input
-                                type="radio"
-                                name={candidate.id}
-                                value={value}
-                                checked={answer === value}
-                                onChange={() => onChange(value)}
-                                required
-                                className="h-4 w-4 shrink-0 accent-primary outline-none"
-                            />
-                            <span aria-hidden="true" className="text-xl leading-none font-bold">{symbol}</span>
-                        </span>
+                        <input
+                            type="radio"
+                            name={candidate.id}
+                            value={value}
+                            checked={answer === value}
+                            onChange={() => onChange(value)}
+                            required
+                            className="sr-only"
+                        />
+                        <span aria-hidden="true" className="text-xl leading-none font-bold">{symbol}</span>
                         <span className="text-xs">{label}</span>
                     </label>
                 ))}
