@@ -3,6 +3,7 @@
 
 import Link from 'next/link';
 
+import { OPERATOR } from '@/utils/operatorInfo';
 import { SOURCE_CODE_URL } from '@/utils/projectInfo';
 
 const LINK_CLASS = 'rounded-md px-3 py-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring';
@@ -15,6 +16,7 @@ export default function SiteFooter() {
                 aria-label="サイト情報"
                 className="mx-auto flex max-w-6xl flex-wrap justify-center px-4 py-3 text-sm text-muted-foreground"
             >
+                {OPERATOR && <Link href="/operator" className={LINK_CLASS}>運営者情報</Link>}
                 <Link href="/credits" className={LINK_CLASS}>クレジット</Link>
                 <a href={SOURCE_CODE_URL} target="_blank" rel="noreferrer" className={LINK_CLASS}>ソースコード</a>
             </nav>
