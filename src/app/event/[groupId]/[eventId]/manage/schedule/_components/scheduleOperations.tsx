@@ -6,6 +6,7 @@
 import { useState } from 'react';
 
 import { cancelScheduleDecision, changeScheduleStatus, deleteSchedule } from '../actions';
+import { useDialogs } from '@/components/dialogProvider';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Alert, Message } from '@/components/ui/message';
@@ -24,7 +25,8 @@ const OPERATIONS = {
         operation: 'close',
         label: '受付を終了',
         description: '回答を受け付けています。日程を確定すると、受付も終了します。',
-        confirmation: '受付を終了しますか？ 参加者は、回答の送信や修正ができなくなります。',
+        confirmation: '受付を終了しますか？',
+        effect: '参加者は、回答の送信や修正ができなくなります。',
     },
     closed: {
         operation: 'reopen',
@@ -50,12 +52,13 @@ export default function ScheduleOperations({ groupId, eventId, surveyId, status,
     /** 確定を取り消したときに戻る、イベントの日時の表記（イベントの日時を変更しない場合は null） */
     restoredPeriod: string | null;
 }) {
+    const { confirm } = useDialogs();
     const [isPending, setIsPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const { operation, label, description, confirmation } = OPERATIONS[status];
 
-    const run = async (message: string, action: () => Promise<ActionResult>) => {
-        if (!globalThis.confirm(message)) return;
+    const run = async (options: Parameters<typeof confirm>[0], action: () => Promise<ActionResult>) => {
+        if (!await confirm(options)) return;
         setIsPending(true);
         setError(null);
         try {
@@ -70,19 +73,25 @@ export default function ScheduleOperations({ groupId, eventId, surveyId, status,
 
     const handleChange = () => {
         if (operation !== 'cancel') {
-            return run(confirmation, () => changeScheduleStatus(groupId, eventId, surveyId, operation));
+            const message = operation === 'close' ? OPERATIONS.open.effect : undefined;
+            return run({ title: confirmation, message, confirmLabel: label }, () => changeScheduleStatus(groupId, eventId, surveyId, operation));
         }
         const effect = restoredPeriod
             ? `イベントの日時は、確定する前（${restoredPeriod}）に戻ります。`
             : 'イベントの日時は変わりません。';
-        return run(`${confirmation} ${effect}`, () => cancelScheduleDecision(groupId, eventId, surveyId));
+        return run({ title: confirmation, message: effect, confirmLabel: label }, () => cancelScheduleDecision(groupId, eventId, surveyId));
     };
 
     const handleDelete = () => {
         const target = responseCount > 0 ? `日程調整と、届いた${responseCount}名の回答` : '日程調整';
         const effect = status === 'decided' ? 'イベントの日時は変わりません。' : '';
         return run(
-            `${target}を削除しますか？ 元に戻すことはできません。${effect}`,
+            {
+                title: `${target}を削除しますか？`,
+                message: `元に戻すことはできません。${effect}`,
+                confirmLabel: '削除',
+                isDanger: true,
+            },
             () => deleteSchedule(groupId, eventId, surveyId),
         );
     };

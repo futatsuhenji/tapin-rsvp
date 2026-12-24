@@ -11,6 +11,7 @@ import {
     getPasskeyRegistrationOptions,
     registerPasskey,
 } from '@/app/settings/actions';
+import { useDialogs } from '@/components/dialogProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -20,6 +21,7 @@ import { formatDateTime } from '@/utils/dateTime';
 import type { PasskeyItem } from '@/app/settings/actions';
 
 export default function PasskeySettings({ passkeys }: { passkeys: readonly PasskeyItem[] }) {
+    const { confirm } = useDialogs();
     const [isBusy, setIsBusy] = useState(false);
     const [supported, setSupported] = useState(true);
     const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -53,7 +55,13 @@ export default function PasskeySettings({ passkeys }: { passkeys: readonly Passk
     };
 
     const handleDelete = async (id: string) => {
-        if (!globalThis.confirm('このパスキーを削除しますか？削除したパスキーではログインできなくなります。')) return;
+        const confirmed = await confirm({
+            title: 'このパスキーを削除しますか？',
+            message: '削除したパスキーではログインできなくなります。',
+            confirmLabel: '削除',
+            isDanger: true,
+        });
+        if (!confirmed) return;
         setIsBusy(true);
         setMessage(null);
         try {

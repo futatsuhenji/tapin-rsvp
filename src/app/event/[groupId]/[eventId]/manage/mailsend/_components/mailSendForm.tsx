@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useDialogs } from '@/components/dialogProvider';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
@@ -20,6 +21,7 @@ const RECIPIENT_LABELS: Record<RecipientType, string> = {
 
 /** 参加者へのお知らせメールの作成フォーム */
 export default function MailSendForm({ groupId, eventId }: { groupId: string; eventId: string }) {
+    const { confirm } = useDialogs();
     const [recipientType, setRecipientType] = useState<RecipientType>('all');
     const [title, setTitle] = useState('');
     const [content, setContent] = useState('');
@@ -39,7 +41,11 @@ export default function MailSendForm({ groupId, eventId }: { groupId: string; ev
             return;
         }
 
-        if (!globalThis.confirm(`「${RECIPIENT_LABELS[recipientType]}」にメールを送信しますか？`)) return;
+        const confirmed = await confirm({
+            title: `「${RECIPIENT_LABELS[recipientType]}」にメールを送信しますか？`,
+            confirmLabel: '送信',
+        });
+        if (!confirmed) return;
 
         setIsSending(true);
         setResult(null);

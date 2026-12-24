@@ -7,6 +7,7 @@ import { useState } from 'react';
 
 import { addAdministrator, removeAdministrator, updateAdministratorRole } from '../actions';
 import { AdministratorRoleGuide, AdministratorRoleSelect } from '@/components/administratorRole';
+import { useDialogs } from '@/components/dialogProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -24,6 +25,7 @@ export default function AdministratorManager({ groupId, initialAdministrators }:
     groupId: string;
     initialAdministrators: Administrator[];
 }) {
+    const { confirm } = useDialogs();
     const [administrators, setAdministrators] = useState(initialAdministrators);
     const [email, setEmail] = useState('');
     const [role, setRole] = useState<AdministratorRole>(AdministratorRole.VIEWER);
@@ -69,7 +71,12 @@ export default function AdministratorManager({ groupId, initialAdministrators }:
     };
 
     const handleRemove = async ({ id: userId, name }: Administrator) => {
-        if (!globalThis.confirm(`${name} さんをグループ管理者から外しますか？`)) return;
+        const confirmed = await confirm({
+            title: `${name} さんをグループ管理者から外しますか？`,
+            confirmLabel: '外す',
+            isDanger: true,
+        });
+        if (!confirmed) return;
         setSaveState('saving');
         try {
             await removeAdministrator(groupId, userId);

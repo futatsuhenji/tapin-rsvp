@@ -6,6 +6,7 @@
 import { useState } from 'react';
 
 import { removeParticipant } from '../actions';
+import { useDialogs } from '@/components/dialogProvider';
 import ParticipantDetailList from '@/components/participantDetailList';
 import { Button } from '@/components/ui/button';
 import { Message } from '@/components/ui/message';
@@ -18,11 +19,18 @@ export default function ParticipantTable({ groupId, participants }: {
     groupId: string;
     participants: readonly GroupParticipant[];
 }) {
+    const { confirm } = useDialogs();
     const [removingId, setRemovingId] = useState<string | null>(null);
     const [error, setError] = useState('');
 
     const handleRemove = async ({ id, name }: GroupParticipant) => {
-        if (!globalThis.confirm(`${name} さんを削除しますか？\n今後作成するイベントには追加されなくなります。`)) return;
+        const confirmed = await confirm({
+            title: `${name} さんを削除しますか？`,
+            message: '今後作成するイベントには追加されなくなります。',
+            confirmLabel: '削除',
+            isDanger: true,
+        });
+        if (!confirmed) return;
         setRemovingId(id);
         setError('');
         try {

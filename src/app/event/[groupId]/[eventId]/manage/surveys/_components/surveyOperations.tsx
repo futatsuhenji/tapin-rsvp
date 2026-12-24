@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { changeSurveyStatus, deleteSurvey } from '../actions';
+import { useDialogs } from '@/components/dialogProvider';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Alert } from '@/components/ui/message';
@@ -43,12 +44,17 @@ export default function SurveyOperations({ groupId, eventId, surveyId, status, r
     responseCount: number;
 }) {
     const router = useRouter();
+    const { confirm } = useDialogs();
     const [isPending, setIsPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const { operation, label, description, confirmation } = OPERATIONS[status];
 
     const handleChange = async () => {
-        if (!globalThis.confirm(confirmation)) return;
+        const confirmed = await confirm({
+            title: confirmation,
+            confirmLabel: label,
+        });
+        if (!confirmed) return;
         setIsPending(true);
         setError(null);
         try {
@@ -63,7 +69,13 @@ export default function SurveyOperations({ groupId, eventId, surveyId, status, r
 
     const handleDelete = async () => {
         const target = responseCount > 0 ? `アンケートと、届いた${responseCount}件の回答` : 'アンケート';
-        if (!globalThis.confirm(`${target}を削除しますか？ 元に戻すことはできません。`)) return;
+        const confirmed = await confirm({
+            title: `${target}を削除しますか？`,
+            message: '元に戻すことはできません。',
+            confirmLabel: '削除',
+            isDanger: true,
+        });
+        if (!confirmed) return;
         setIsPending(true);
         setError(null);
         try {
