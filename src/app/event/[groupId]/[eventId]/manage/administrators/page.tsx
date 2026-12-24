@@ -13,7 +13,7 @@ export default async function AdministratorsPage({ params }: { params: Promise<{
         <Page width="3xl" className="space-y-6">
             <PageHeader
                 title="管理者"
-                description="管理者は、参加者の管理やメールの送信、当日の受付など、このイベントの管理画面をすべて利用できます。"
+                description="グループでも権限が割り当てられている場合は、より上位の権限が優先されます。"
             />
             <AdministratorManager groupId={groupId} eventId={eventId} administrators={administrators} />
         </Page>

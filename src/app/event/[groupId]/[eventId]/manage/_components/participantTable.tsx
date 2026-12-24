@@ -17,10 +17,11 @@ import { formatDateTime } from '@/utils/dateTime';
 type Attendee = ManageData['attendees'][number];
 
 /** 参加者と回答の一覧 */
-export default function ParticipantTable({ groupId, eventId, attendees }: {
+export default function ParticipantTable({ groupId, eventId, attendees, canRemove }: {
     groupId: string;
     eventId: string;
     attendees: ReadonlyArray<Attendee>;
+    canRemove: boolean;
 }) {
     const [removingId, setRemovingId] = useState<string | null>(null);
     const [error, setError] = useState('');
@@ -48,7 +49,9 @@ export default function ParticipantTable({ groupId, eventId, attendees }: {
                     <TableRow key={attendee.id}>
                         <TableCell>
                             <p className="font-bold wrap-anywhere">{attendee.name}</p>
-                            <p className="text-muted-foreground wrap-anywhere">{attendee.email}</p>
+                            {attendee.email && (
+                                <p className="text-muted-foreground wrap-anywhere">{attendee.email}</p>
+                            )}
                         </TableCell>
                         <TableCell label="回答">
                             <div className="flex flex-wrap gap-1.5">
@@ -72,15 +75,17 @@ export default function ParticipantTable({ groupId, eventId, attendees }: {
                                     userId={attendee.id}
                                     userName={attendee.name}
                                 />
-                                <Button
-                                    variant="danger"
-                                    size="xs"
-                                    aria-label={`${attendee.name} さんを削除`}
-                                    disabled={removingId !== null}
-                                    onClick={() => void handleRemove(attendee)}
-                                >
-                                    {removingId === attendee.id ? '削除中…' : '削除'}
-                                </Button>
+                                {canRemove && (
+                                    <Button
+                                        variant="danger"
+                                        size="xs"
+                                        aria-label={`${attendee.name} さんを削除`}
+                                        disabled={removingId !== null}
+                                        onClick={() => void handleRemove(attendee)}
+                                    >
+                                        {removingId === attendee.id ? '削除中…' : '削除'}
+                                    </Button>
+                                )}
                             </div>
                         </TableCell>
                     </TableRow>

@@ -11,13 +11,14 @@ import SurveySection from './_components/surveySection';
 import EventParticipantPage from './client';
 import type { AttendancePayload, AttendanceStatus, EventPayload, ManageInfo } from './client';
 import { AttendanceType } from '@/db/enums';
-import { attendances, eventAdministrators, events, users } from '@/db/schema';
+import { attendances, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { buildEventPageLink } from '@/utils/attendance';
 import { recordAttendanceHistory } from '@/utils/attendanceHistory';
 import { getAttendanceTokenFromCookieStore, getJwtFromCookieStore } from '@/utils/auth';
 import { buildLoginPath } from '@/utils/loginPath';
 import { sendAttendanceConfirmationMail } from '@/utils/mail';
+import { getEventRole } from '@/utils/permission';
 import { findSchedule, getScheduleStatus } from '@/utils/schedule';
 
 /**
@@ -138,7 +139,6 @@ export default async function EventParticipantRoute({
         columns: {
             id: true,
             groupId: true,
-            ownerId: true,
             name: true,
             description: true,
             place: true,
@@ -155,7 +155,7 @@ export default async function EventParticipantRoute({
     const requester = await resolveRequester(eventId);
     let initialAttendance: AttendancePayload | null = null;
     let isInvited = false;
-    let isManager = false;
+    let canOpenManage = false;
     if (requester) {
         const [attendance] = await database
             .select({
@@ -174,15 +174,7 @@ export default async function EventParticipantRoute({
             };
         }
         // 出欠登録用トークンでは管理機能を利用できないため、ログインセッションの場合のみ判定する
-        if (!requester.scoped && event.ownerId === requester.userId) {
-            isManager = true;
-        } else if (!requester.scoped) {
-            const [administrator] = await database
-                .select({ userId: eventAdministrators.userId })
-                .from(eventAdministrators)
-                .where(and(eq(eventAdministrators.eventId, eventId), eq(eventAdministrators.userId, requester.userId)));
-            isManager = Boolean(administrator);
-        }
+        canOpenManage = !requester.scoped && await getEventRole(requester.userId, eventId) !== null;
     }
 
     const initialEvent: EventPayload = {
@@ -197,7 +189,7 @@ export default async function EventParticipantRoute({
         startsAt: event.startsAt?.toISOString() ?? null,
         endsAt: event.endsAt?.toISOString() ?? null,
     };
-    const initialManageInfo: ManageInfo = { isManager };
+    const initialManageInfo: ManageInfo = { canOpenManage };
 
     // 公開済みで、日程が確定していない日程調整
     const scheduleSurvey = initialAttendance && await findSchedule(database, eventId);

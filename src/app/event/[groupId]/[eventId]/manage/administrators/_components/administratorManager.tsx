@@ -8,12 +8,16 @@ import { useState } from 'react';
 import {
     addAdministrator as addAdministratorAction,
     removeAdministrator as removeAdministratorAction,
+    updateAdministratorRole as updateAdministratorRoleAction,
 } from '../actions';
+import { AdministratorRoleGuide, AdministratorRoleSelect } from '@/components/administratorRole';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/form';
 import { Alert } from '@/components/ui/message';
+import { AdministratorRole } from '@/db/enums';
+import { ADMINISTRATOR_ROLE_LABELS } from '@/utils/administratorRole';
 import { formatDateTime } from '@/utils/dateTime';
 
 import type { Administrator } from '../actions';
@@ -26,11 +30,13 @@ export default function AdministratorManager({ groupId, eventId, administrators 
     administrators: readonly Administrator[];
 }) {
     const [email, setEmail] = useState('');
+    const [role, setRole] = useState<AdministratorRole>(AdministratorRole.VIEWER);
     const [isAdding, setIsAdding] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [removingId, setRemovingId] = useState<string | null>(null);
-    const busy = isAdding || removingId !== null;
+    const [isChangingRole, setIsChangingRole] = useState(false);
+    const busy = isAdding || isChangingRole || removingId !== null;
 
     const addAdministrator = async (event: FormEvent) => {
         event.preventDefault();
@@ -39,7 +45,7 @@ export default function AdministratorManager({ groupId, eventId, administrators 
         setError(null);
         setIsAdding(true);
         try {
-            const result = await addAdministratorAction(groupId, eventId, email.trim());
+            const result = await addAdministratorAction(groupId, eventId, email.trim(), role);
             if (result.ok) {
                 setEmail('');
                 setMessage('管理者を追加しました。');
@@ -51,6 +57,25 @@ export default function AdministratorManager({ groupId, eventId, administrators 
             setError('追加に失敗しました。');
         } finally {
             setIsAdding(false);
+        }
+    };
+
+    const changeRole = async ({ id: userId, name }: Administrator, nextRole: AdministratorRole) => {
+        setIsChangingRole(true);
+        setError(null);
+        setMessage(null);
+        try {
+            const result = await updateAdministratorRoleAction(groupId, eventId, userId, nextRole);
+            if (result.ok) {
+                setMessage(`${name} さんを「${ADMINISTRATOR_ROLE_LABELS[nextRole]}」に変更しました。`);
+            } else {
+                setError(result.message);
+            }
+        } catch (e) {
+            console.error('Failed to change administrator role', e);
+            setError('役割の変更に失敗しました。');
+        } finally {
+            setIsChangingRole(false);
         }
     };
 
@@ -92,19 +117,26 @@ export default function AdministratorManager({ groupId, eventId, administrators 
                             disabled={busy}
                         />
                     </Field>
-                    <Button type="submit" disabled={busy || !email.trim()}>管理者に追加</Button>
+                    <Field label="役割" className="sm:w-36">
+                        <AdministratorRoleSelect value={role} onChange={setRole} disabled={busy} />
+                    </Field>
+                    <Button type="submit" disabled={busy || !email.trim()}>追加</Button>
                 </form>
+                <AdministratorRoleGuide className="mt-4" />
             </Card>
 
             <Card as="section">
                 <CardHeader title={`現在の管理者（${administrators.length} 名）`} />
                 <ul className="mt-3 divide-y">
                     {administrators.map((administrator) => (
-                        <li key={administrator.id} className="flex items-center justify-between gap-4 py-3">
+                        <li
+                            key={administrator.id}
+                            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
+                        >
                             <div className="min-w-0">
                                 <p className="font-bold wrap-anywhere">
                                     {administrator.name}
-                                    {administrator.role === 'owner' && <Badge className="ml-2">オーナー</Badge>}
+                                    {administrator.isOwner && <Badge className="ml-2">オーナー</Badge>}
                                 </p>
                                 <p className="text-sm text-muted-foreground wrap-anywhere">{administrator.email}</p>
                                 {administrator.addedAt && (
@@ -113,16 +145,25 @@ export default function AdministratorManager({ groupId, eventId, administrators 
                                     </p>
                                 )}
                             </div>
-                            {administrator.role !== 'owner' && (
-                                <Button
-                                    variant="danger"
-                                    size="xs"
-                                    aria-label={`${administrator.name} さんを管理者から外す`}
-                                    onClick={() => void removeAdministrator(administrator)}
-                                    disabled={busy}
-                                >
-                                    {removingId === administrator.id ? '処理中…' : '管理者から外す'}
-                                </Button>
+                            {!administrator.isOwner && (
+                                <div className="flex items-center gap-3">
+                                    <AdministratorRoleSelect
+                                        aria-label={`${administrator.name} さんの役割`}
+                                        className="w-32"
+                                        value={administrator.role}
+                                        onChange={(nextRole) => void changeRole(administrator, nextRole)}
+                                        disabled={busy}
+                                    />
+                                    <Button
+                                        variant="danger"
+                                        size="xs"
+                                        aria-label={`${administrator.name} さんを管理者から外す`}
+                                        onClick={() => void removeAdministrator(administrator)}
+                                        disabled={busy}
+                                    >
+                                        {removingId === administrator.id ? '処理中…' : '管理者から外す'}
+                                    </Button>
+                                </div>
                             )}
                         </li>
                     ))}

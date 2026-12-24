@@ -14,7 +14,9 @@ import { events } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { getJwtFromCookieStore } from '@/utils/auth';
 import { buildLoginPath } from '@/utils/loginPath';
-import { hasEventAccessPermission, hasEventManagementPermission } from '@/utils/permission';
+import { getEventRole, hasEventAccessPermission, hasEventManagementPermission } from '@/utils/permission';
+
+import type { AdministratorRole } from '@/db/enums';
 
 
 /**
@@ -101,6 +103,7 @@ export async function requireEventAccess(groupId: string, eventId: string): Prom
 /**
  * イベントの管理権限を確認する。権限がない場合はマイページへリダイレクトする。
  *
+ * 許可するのは、すべての操作ができる「管理者」のみ。受付担当・閲覧者にも許可する場合は `requireEventRole` を使用する。
  * ページの描画中に複数のデータを取得しても確認は1度で済むよう、結果を描画ごとにキャッシュする。
  *
  * @param groupId - グループID
@@ -116,3 +119,33 @@ export const requireEventManager = cache(async (
     if (!(await hasEventManagementPermission(user.id, eventId))) redirect('/mypage');
     return user;
 });
+
+
+/** ログイン中のユーザーとイベントでの役割を取得する（結果は描画ごとにキャッシュする） */
+const getUserWithEventRole = cache(async (
+    groupId: string,
+    eventId: string,
+): Promise<{ id: string; email: string; role: AdministratorRole | null }> => {
+    const user = await requireUser();
+    await requireEventInGroup(groupId, eventId);
+    return { ...user, role: await getEventRole(user.id, eventId) };
+});
+
+
+/**
+ * イベントでの役割が、指定した役割のいずれかであることを確認する。異なる場合はマイページへリダイレクトする。
+ *
+ * @param groupId - グループID
+ * @param eventId - イベントID
+ * @param allowedRoles - 許可する役割
+ * @returns ログイン中のユーザーと、イベントでの役割
+ */
+export async function requireEventRole(
+    groupId: string,
+    eventId: string,
+    allowedRoles: readonly AdministratorRole[],
+): Promise<{ id: string; email: string; role: AdministratorRole }> {
+    const { role, ...user } = await getUserWithEventRole(groupId, eventId);
+    if (!role || !allowedRoles.includes(role)) redirect('/mypage');
+    return { ...user, role };
+}

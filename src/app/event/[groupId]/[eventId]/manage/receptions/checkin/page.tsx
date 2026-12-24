@@ -6,7 +6,8 @@ import { checkinByCode } from '../actions';
 import { Page, PageHeader } from '@/components/page';
 import { ButtonLink } from '@/components/ui/button';
 import { Alert } from '@/components/ui/message';
-import { failure, requireEventManager } from '@/utils/action';
+import { failure, requireEventRole } from '@/utils/action';
+import { RECEPTION_EDIT_ROLES } from '@/utils/administratorRole';
 
 /** 受付用QRコードのURLを開いたときのページ（開いた時点で受付する。受付済みの場合は何も変更しない） */
 export default async function ReceptionCheckinPage({ params, searchParams }: {
@@ -15,7 +16,7 @@ export default async function ReceptionCheckinPage({ params, searchParams }: {
 }) {
     const { groupId, eventId } = await params;
     const { code } = await searchParams;
-    await requireEventManager(groupId, eventId);
+    await requireEventRole(groupId, eventId, RECEPTION_EDIT_ROLES);
     const result = typeof code === 'string'
         ? await checkinByCode(groupId, eventId, code)
         : failure('受付用QRコードの情報がありません');

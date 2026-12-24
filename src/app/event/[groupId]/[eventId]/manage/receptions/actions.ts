@@ -7,11 +7,12 @@ import { and, asc, eq } from 'drizzle-orm';
 import { refresh } from 'next/cache';
 import { z } from 'zod';
 
-import { AttendanceType } from '@/db/enums';
+import { AdministratorRole, AttendanceType } from '@/db/enums';
 import { attendances, eventFees, events, receptions, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { getMailTransporter } from '@/lib/nodemailer';
-import { failure, requireEventManager, success } from '@/utils/action';
+import { failure, requireEventRole, success } from '@/utils/action';
+import { RECEPTION_EDIT_ROLES, RECEPTION_VIEW_ROLES, limitParticipantByRole } from '@/utils/administratorRole';
 import { getEnvironmentValueOrThrow } from '@/utils/environ';
 import { verifyReceptionCode } from '@/utils/receptionCode';
 
@@ -24,7 +25,8 @@ export type AttendanceStatus = AttendanceType;
 export type Attendee = {
     id: string;
     name: string;
-    email: string;
+    /** メールアドレス（閲覧者には見せないため null） */
+    email: string | null;
     response: AttendanceStatus;
     comment?: string | null;
     updatedAt: string;
@@ -170,6 +172,30 @@ async function upsertFee(
 
 
 /**
+ * 会費の金額を変更できない役割（受付担当）が、指定した内容で会費を更新できるか確認する。
+ *
+ * @param database - データベースクライアントまたはトランザクション
+ * @param eventId - イベントID
+ * @param userId - 参加者のユーザーID
+ * @param fee - 会費と徴収額
+ * @returns 更新できない理由（更新できる場合は null）
+ */
+async function checkFeeCollection(
+    database: DatabaseOrTransaction,
+    eventId: string,
+    userId: string,
+    { amount, receipted }: { amount?: number; receipted?: number },
+): Promise<string | null> {
+    if (amount === undefined && receipted === undefined) return null;
+    const current = await findFee(database, eventId, userId);
+    if (!current) return '会費が設定されていません';
+    return amount === undefined || amount === current.amount
+        ? null
+        : '会費の金額は管理者だけが変更できます。画面を最新の状態に更新してください';
+}
+
+
+/**
  * 当日受付の状況を取得する。
  *
  * @param groupId - グループID
@@ -177,7 +203,7 @@ async function upsertFee(
  * @returns 受付状況
  */
 export async function getReceptionData(groupId: string, eventId: string): Promise<ReceptionData> {
-    await requireEventManager(groupId, eventId);
+    const { role } = await requireEventRole(groupId, eventId, RECEPTION_VIEW_ROLES);
     const database = await getDatabase();
     const event = await database.query.events.findFirst({
         where: eq(events.id, eventId),
@@ -206,7 +232,7 @@ export async function getReceptionData(groupId: string, eventId: string): Promis
             const reception = receptionMap.get(attendance.user.id);
             const fee = feeMap.get(attendance.user.id);
             return {
-                ...attendance.user,
+                ...limitParticipantByRole(attendance.user, role),
                 response: attendance.attendance ?? AttendanceType.UNANSWERED,
                 comment: attendance.comment,
                 updatedAt: attendance.updatedAt.toISOString(),
@@ -217,7 +243,7 @@ export async function getReceptionData(groupId: string, eventId: string): Promis
             };
         })
         // eslint-disable-next-line unicorn/no-array-sort
-        .sort((a, b) => a.name.localeCompare(b.name, 'ja') || a.email.localeCompare(b.email, 'ja'));
+        .sort((a, b) => a.name.localeCompare(b.name, 'ja') || (a.email ?? '').localeCompare(b.email ?? '', 'ja'));
 
     const checkedIn = attendees.filter((attendee) => attendee.isRecepted).length;
     const feeTotal = attendees.reduce((sum, attendee) => sum + (attendee.feeAmount ?? 0), 0);
@@ -249,6 +275,7 @@ export async function getReceptionData(groupId: string, eventId: string): Promis
  * 参加者の受付状況・会費の徴収状況を更新する。
  *
  * 徴収額が指定された場合は、参加者に領収メールを送信する。
+ * 受付担当は、設定済みの会費の徴収だけを行える（会費の金額は変更できない）。
  *
  * @param groupId - グループID
  * @param eventId - イベントID
@@ -260,7 +287,8 @@ export async function updateReception(
     eventId: string,
     update: ReceptionUpdate,
 ): Promise<ActionResult<Attendee>> {
-    await requireEventManager(groupId, eventId);
+    const { role } = await requireEventRole(groupId, eventId, RECEPTION_EDIT_ROLES);
+    const canEditFeeAmount = role === AdministratorRole.ADMINISTRATOR;
     const parsed = receptionUpdateSchema.safeParse(update);
     if (!parsed.success) return failure('更新内容が正しくありません');
     const { userId, isRecepted, receipted, amount } = parsed.data;
@@ -274,12 +302,17 @@ export async function updateReception(
         const attendance = await findAttendance(tx, eventId, userId);
         if (!attendance) return failure('参加者が見つかりません');
 
+        const feeError = canEditFeeAmount
+            ? null
+            : await checkFeeCollection(tx, eventId, userId, { amount, receipted });
+        if (feeError) return failure(feeError);
+
         const reception = isRecepted === undefined
             ? await findReception(tx, eventId, userId)
             : await upsertReception(tx, eventId, userId, isRecepted);
 
         const fee = (receipted !== undefined || amount !== undefined)
-            ? await upsertFee(tx, eventId, userId, { amount, receipted })
+            ? await upsertFee(tx, eventId, userId, { amount: canEditFeeAmount ? amount : undefined, receipted })
             : await findFee(tx, eventId, userId);
 
         if (typeof receipted === 'number' && receipted > 0 && attendance.user.email && event.name) {
@@ -330,7 +363,7 @@ export type CheckinResult = {
  * @returns 受付結果
  */
 export async function checkinByCode(groupId: string, eventId: string, code: string): Promise<ActionResult<CheckinResult>> {
-    await requireEventManager(groupId, eventId);
+    await requireEventRole(groupId, eventId, RECEPTION_EDIT_ROLES);
     const parsed = z.string().trim().min(1).max(200).safeParse(code);
     if (!parsed.success) return failure('このイベントの受付用QRコードではありません');
 

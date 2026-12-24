@@ -17,12 +17,14 @@ import type { FeeData, ManageData } from '../actions';
 import type { EventPhase } from '@/utils/eventPhase';
 
 /** フェーズごとの案内と、フェーズに応じた参加者・会費の管理 */
-export default function EventWorkspace({ groupId, eventId, data, fee, currentPhase }: {
+export default function EventWorkspace({ groupId, eventId, data, fee, currentPhase, canManage }: {
     groupId: string;
     eventId: string;
     data: ManageData;
     fee: FeeData;
     currentPhase: EventPhase;
+    /** 参加者や会費を変更できるか（できない場合は閲覧のみ） */
+    canManage: boolean;
 }) {
     // 表示するフェーズ（未選択の場合はイベントの状態から判定した現在のフェーズ）
     const [selectedPhase, setSelectedPhase] = useState<EventPhase | null>(null);
@@ -30,19 +32,24 @@ export default function EventWorkspace({ groupId, eventId, data, fee, currentPha
 
     return (
         <>
-            <section aria-label="イベントの進め方">
-                <EventPhaseNavigator current={currentPhase} selected={phase} onSelect={setSelectedPhase} />
-                <PhaseGuide phase={phase} groupId={groupId} eventId={eventId} />
-            </section>
+            {canManage && (
+                <section aria-label="イベントの進め方">
+                    <EventPhaseNavigator current={currentPhase} selected={phase} onSelect={setSelectedPhase} />
+                    <PhaseGuide phase={phase} groupId={groupId} eventId={eventId} />
+                </section>
+            )}
 
             <ParticipantSection
                 groupId={groupId}
                 eventId={eventId}
                 data={data}
-                canAdd={phase !== 'ongoing' && phase !== 'finished'}
+                canManage={canManage}
+                canAdd={canManage && phase !== 'ongoing' && phase !== 'finished'}
             />
 
-            {phase !== 'beforeInvitation' && <FeeSection groupId={groupId} eventId={eventId} data={fee} />}
+            {phase !== 'beforeInvitation' && (
+                <FeeSection groupId={groupId} eventId={eventId} data={fee} canEdit={canManage} />
+            )}
         </>
     );
 }
@@ -50,10 +57,11 @@ export default function EventWorkspace({ groupId, eventId, data, fee, currentPha
 type AddMethod = 'single' | 'csv';
 
 /** 参加者の一覧と追加 */
-function ParticipantSection({ groupId, eventId, data, canAdd }: {
+function ParticipantSection({ groupId, eventId, data, canManage, canAdd }: {
     groupId: string;
     eventId: string;
     data: ManageData;
+    canManage: boolean;
     canAdd: boolean;
 }) {
     const [addMethod, setAddMethod] = useState<AddMethod | null>(null);
@@ -64,13 +72,15 @@ function ParticipantSection({ groupId, eventId, data, canAdd }: {
         <Card as="section" id="participants" className="scroll-mt-4">
             <CardHeader title={`参加者（${data.attendees.length} 名）`}>
                 <div className="flex flex-wrap gap-2">
-                    <a
-                        href={`/api/events/${groupId}/${eventId}/manage/members/export`}
-                        download
-                        className={buttonVariants({ variant: 'ghost', size: 'sm' })}
-                    >
-                        CSVで書き出す
-                    </a>
+                    {canManage && (
+                        <a
+                            href={`/api/events/${groupId}/${eventId}/manage/members/export`}
+                            download
+                            className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                        >
+                            CSVで書き出す
+                        </a>
+                    )}
                     {canAdd && (
                         <>
                             <Button
@@ -100,7 +110,7 @@ function ParticipantSection({ groupId, eventId, data, canAdd }: {
             {data.delivery.undeliverable > 0 && (
                 <Alert tone="error" className="mt-4">
                     メールが届かなかった参加者が {data.delivery.undeliverable} 名います（「不達」の表示）。
-                    メールアドレスに誤りがないか確認し、必要に応じて正しいアドレスで参加者を追加し直してください。
+                    {canManage && 'メールアドレスに誤りがないか確認し、必要に応じて正しいアドレスで参加者を追加し直してください。'}
                 </Alert>
             )}
 
@@ -110,7 +120,12 @@ function ParticipantSection({ groupId, eventId, data, canAdd }: {
                         {canAdd && '「参加者を追加」またはCSVファイルから、招待する人を登録してください。'}
                     </EmptyState>
                 ) : (
-                    <ParticipantTable groupId={groupId} eventId={eventId} attendees={data.attendees} />
+                    <ParticipantTable
+                        groupId={groupId}
+                        eventId={eventId}
+                        attendees={data.attendees}
+                        canRemove={canManage}
+                    />
                 )}
             </div>
         </Card>

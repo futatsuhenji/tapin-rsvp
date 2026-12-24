@@ -37,3 +37,15 @@ export const ReminderScheduleStatus = {
     SKIPPED: 'SKIPPED',
 } as const;
 export type ReminderScheduleStatus = (typeof ReminderScheduleStatus)[keyof typeof ReminderScheduleStatus];
+
+
+/** イベント・グループの管理者の役割（強い順） */
+export const AdministratorRole = {
+    /** 管理者（すべての操作） */
+    ADMINISTRATOR: 'ADMINISTRATOR',
+    /** 受付担当（当日受付と会費徴収のみ） */
+    RECEPTIONIST: 'RECEPTIONIST',
+    /** 閲覧者（閲覧のみ） */
+    VIEWER: 'VIEWER',
+} as const;
+export type AdministratorRole = (typeof AdministratorRole)[keyof typeof AdministratorRole];

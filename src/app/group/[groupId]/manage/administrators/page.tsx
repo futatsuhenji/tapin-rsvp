@@ -7,6 +7,7 @@ import { notFound } from 'next/navigation';
 import AdministratorManager from '../_components/administratorManager';
 import { requireGroupManager } from '../authorization';
 import { Page, PageHeader } from '@/components/page';
+import { AdministratorRole } from '@/db/enums';
 import { eventGroupAdministrators, eventGroups } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 
@@ -26,23 +27,27 @@ export default async function GroupAdministratorsPage({ params }: { params: Prom
     const administrators = await database.query.eventGroupAdministrators.findMany({
         where: eq(eventGroupAdministrators.groupId, groupId),
         orderBy: [asc(eventGroupAdministrators.createdAt)],
-        columns: { createdAt: true },
+        columns: { createdAt: true, role: true },
         with: { user: { columns: { id: true, name: true, email: true } } },
     });
     const initialAdministrators: Administrator[] = [
-        { id: group.owner.id, name: group.owner.name, email: group.owner.email, role: 'owner', addedAt: null },
+        { ...group.owner, isOwner: true, role: AdministratorRole.ADMINISTRATOR, addedAt: null },
         ...administrators.map((admin) => ({
             id: admin.user.id,
             name: admin.user.name,
             email: admin.user.email,
-            role: 'admin' as const,
+            isOwner: false,
+            role: admin.role,
             addedAt: admin.createdAt.toISOString(),
         })),
     ];
 
     return (
         <Page width="3xl" className="space-y-6">
-            <PageHeader title="管理者" description="グループ管理者は、グループの設定とイベントの作成ができます。" />
+            <PageHeader
+                title="管理者"
+                description="ここで割り当てた権限は、グループ内のすべてのイベントに適用されます。グループの設定とイベントの作成は「管理者」だけができます。"
+            />
             <AdministratorManager groupId={groupId} initialAdministrators={initialAdministrators} />
         </Page>
     );
