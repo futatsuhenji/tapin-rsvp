@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import EmailEditor from './emailEditor';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/form';
@@ -22,6 +23,13 @@ export default function ProfileEditor({ email, name, onProfileUpdate }: Properti
     const [nameInput, setNameInput] = useState(name);
     const [saveState, setSaveState] = useState<SaveState>('idle');
 
+    // メールアドレスの変更に伴って表示名が変わった場合に、入力欄へ反映する
+    const [previousName, setPreviousName] = useState(name);
+    if (name !== previousName) {
+        setPreviousName(name);
+        setNameInput(name);
+    }
+
     const handleSubmit = async (event: FormEvent) => {
         event.preventDefault();
         if (!nameInput.trim()) return;
@@ -39,10 +47,10 @@ export default function ProfileEditor({ email, name, onProfileUpdate }: Properti
     return (
         <Card as="section">
             <CardHeader title="プロフィール" />
+            <div className="mt-5">
+                <EmailEditor email={email} />
+            </div>
             <form onSubmit={handleSubmit} className="mt-5 space-y-5">
-                <Field label="メールアドレス">
-                    <Input type="email" value={email} readOnly />
-                </Field>
                 <Field label="表示名" required hint="参加者一覧やメールに表示される名前です。">
                     <Input
                         type="text"
