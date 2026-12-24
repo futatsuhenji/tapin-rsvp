@@ -46,8 +46,9 @@ pnpm dev
 
 1. `compose.override.yml.sample` をもとに `compose.override.yml` を作成
 2. `.env` に `SMTP_HOST`・`SMTP_PORT`・`SMTP_USER` を設定（`.env.sample` を参照）
-3. `.secrets/*.sample` をもとに、パスワードなどの秘密情報を `.secrets/` に作成
-4.
+3. `.env` に運営者情報（`NEXT_PUBLIC_OPERATOR_*`）を設定（ビルド時に埋め込まれるため、変更後は再ビルドが必要）
+4. `.secrets/*.sample` をもとに、パスワードなどの秘密情報を `.secrets/` に作成
+5.
 ```sh
 docker compose up --build
 ```

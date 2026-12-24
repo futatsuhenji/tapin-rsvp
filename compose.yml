@@ -28,6 +28,11 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_APP_URL: http://localhost:3000
+        NEXT_PUBLIC_OPERATOR_NAME: ${NEXT_PUBLIC_OPERATOR_NAME:-}
+        NEXT_PUBLIC_OPERATOR_ADDRESS: ${NEXT_PUBLIC_OPERATOR_ADDRESS:-}
+        NEXT_PUBLIC_OPERATOR_EMAIL: ${NEXT_PUBLIC_OPERATOR_EMAIL:-}
+        NEXT_PUBLIC_OPERATOR_URL: ${NEXT_PUBLIC_OPERATOR_URL:-}
+        NEXT_PUBLIC_OPERATOR_NOTE: ${NEXT_PUBLIC_OPERATOR_NOTE:-}
     depends_on:
       - postgres
       - valkey
