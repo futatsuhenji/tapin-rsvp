@@ -136,6 +136,22 @@ export const eventGroupAdministrators = pgTable('event_group_administrators', {
 ]);
 
 
+/** グループの参加者から削除したユーザー（以降にイベントへ登録されるまで、新しいイベントに自動で追加しない） */
+export const eventGroupParticipantExclusions = pgTable('event_group_participant_exclusions', {
+    groupId: text('group_id').notNull(),
+    userId: text('user_id').notNull(),
+    excludedAt: timestamptz('excluded_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [
+    primaryKey({ name: 'event_group_participant_exclusions_pkey', columns: [t.groupId, t.userId] }),
+    fk({
+        name: 'event_group_participant_exclusions_group_id_fkey',
+        columns: [t.groupId],
+        foreignColumns: [eventGroups.id],
+    }),
+    fk({ name: 'event_group_participant_exclusions_user_id_fkey', columns: [t.userId], foreignColumns: [users.id] }),
+]);
+
+
 /** イベント */
 export const events = pgTable('events', {
     id: cuidId(),

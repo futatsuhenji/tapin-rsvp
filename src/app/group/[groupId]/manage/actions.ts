@@ -3,13 +3,22 @@
 
 'use server';
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
+import { refresh } from 'next/cache';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 
 import { requireGroupManager } from './authorization';
 import { AdministratorRole } from '@/db/enums';
-import { attendances, eventAdministrators, eventGroupAdministrators, eventGroups, events, users } from '@/db/schema';
+import {
+    attendances,
+    eventAdministrators,
+    eventGroupAdministrators,
+    eventGroupParticipantExclusions,
+    eventGroups,
+    events,
+    users,
+} from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { failure, success } from '@/utils/action';
 import { parseDateTimeInputValue } from '@/utils/dateTime';
@@ -119,6 +128,28 @@ export async function removeAdministrator(groupId: string, userId: string): Prom
         .where(and(eq(eventGroupAdministrators.groupId, groupId), eq(eventGroupAdministrators.userId, userId)))
         .returning({ userId: eventGroupAdministrators.userId });
     if (deleted.length === 0) throw new Error('管理者が見つかりません');
+}
+
+/**
+ * グループの参加者から削除する。作成済みのイベントの参加者は変更しない。
+ *
+ * @param groupId - グループID
+ * @param userId - 削除する参加者のユーザーID
+ */
+export async function removeParticipant(groupId: string, userId: string): Promise<ActionResult> {
+    await requireGroupManager(groupId);
+    const database = await getDatabase();
+    const participants = await getGroupParticipants(database, groupId);
+    if (!participants.some(({ id }) => id === userId)) return failure('参加者が見つかりません');
+
+    await database.insert(eventGroupParticipantExclusions)
+        .values({ groupId, userId })
+        .onConflictDoUpdate({
+            target: [eventGroupParticipantExclusions.groupId, eventGroupParticipantExclusions.userId],
+            set: { excludedAt: sql`CURRENT_TIMESTAMP` },
+        });
+    refresh();
+    return success();
 }
 
 export async function createEvent(groupId: string, form: EventForm): Promise<string> {

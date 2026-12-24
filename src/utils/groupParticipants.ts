@@ -3,9 +3,16 @@
 
 import 'server-only';
 
-import { and, desc, eq, isNotNull, or } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull, or } from 'drizzle-orm';
 
-import { attendances, eventGroupAdministrators, eventGroups, events, users } from '@/db/schema';
+import {
+    attendances,
+    eventGroupAdministrators,
+    eventGroupParticipantExclusions,
+    eventGroups,
+    events,
+    users,
+} from '@/db/schema';
 
 import type { ParticipantDetail } from '@/db/schema';
 import type { DatabaseOrTransaction } from '@/lib/database';
@@ -24,6 +31,7 @@ export type GroupParticipant = {
  * グループの参加者を、名前の順に取得する。
  *
  * グループのイベントに一度でも登録されたユーザーと、グループの管理者を参加者とする。
+ * グループの参加者から削除したユーザーは、その後にイベントへ登録された場合のみ含める。
  *
  * @param database - データベースクライアントまたはトランザクション
  * @param groupId - グループID
@@ -33,6 +41,7 @@ export async function getGroupParticipants(
     database: DatabaseOrTransaction,
     groupId: string,
 ): Promise<GroupParticipant[]> {
+    const exclusions = eventGroupParticipantExclusions;
     const user = { id: users.id, name: users.name, email: users.email };
 
     const registered = await database
@@ -40,7 +49,11 @@ export async function getGroupParticipants(
         .from(attendances)
         .innerJoin(events, eq(events.id, attendances.eventId))
         .innerJoin(users, eq(users.id, attendances.userId))
-        .where(eq(events.groupId, groupId))
+        .leftJoin(exclusions, and(eq(exclusions.groupId, events.groupId), eq(exclusions.userId, users.id)))
+        .where(and(
+            eq(events.groupId, groupId),
+            or(isNull(exclusions.userId), gt(attendances.createdAt, exclusions.excludedAt)),
+        ))
         .orderBy(users.id, desc(events.createdAt));
 
     const administrators = await database
@@ -51,7 +64,11 @@ export async function getGroupParticipants(
             eventGroupAdministrators,
             and(eq(eventGroupAdministrators.groupId, groupId), eq(eventGroupAdministrators.userId, users.id)),
         )
-        .where(or(eq(users.id, eventGroups.ownerId), isNotNull(eventGroupAdministrators.userId)));
+        .leftJoin(exclusions, and(eq(exclusions.groupId, groupId), eq(exclusions.userId, users.id)))
+        .where(and(
+            or(eq(users.id, eventGroups.ownerId), isNotNull(eventGroupAdministrators.userId)),
+            isNull(exclusions.userId),
+        ));
 
     const registeredIds = new Set(registered.map(({ id }) => id));
     return [
