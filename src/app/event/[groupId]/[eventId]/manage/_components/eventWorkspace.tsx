@@ -125,6 +125,7 @@ function ParticipantSection({ groupId, eventId, data, canManage, canAdd }: {
                         eventId={eventId}
                         attendees={data.attendees}
                         detailLabels={data.detailLabels}
+                        mailSent={data.invitation.mailSent}
                         canEdit={canManage}
                     />
                 )}
