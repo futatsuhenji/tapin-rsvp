@@ -14,6 +14,7 @@ import type { ManageTab } from '@/components/manageHeader';
 const TABS: readonly ManageTab[] = [
     { path: '', label: 'グループ情報' },
     { path: '/events/new', label: 'イベントを作成' },
+    { path: '/participants', label: '参加者' },
     { path: '/administrators', label: '管理者' },
 ];
 
