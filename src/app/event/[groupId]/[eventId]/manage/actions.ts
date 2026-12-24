@@ -12,7 +12,7 @@ import { attendanceHistories, attendances, eventFees, events, users } from '@/db
 import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
 import { parseCsv, resolveColumnIndex } from '@/utils/csv';
-import { getEventMailSender } from '@/utils/eventMail';
+import { openEventMailSender } from '@/utils/eventMail';
 import { recordDeliveryResults, sendMails } from '@/utils/mailSender';
 import { buildInvitationMail } from '@/utils/mailTemplates';
 
@@ -539,7 +539,12 @@ export async function importMembers(groupId: string, eventId: string, form: Form
             },
         }));
 
-        const sender = await getEventMailSender(database, eventId);
+        const opened = await openEventMailSender(database, eventId);
+        if (!opened.ok) {
+            refresh();
+            return failure(`参加者は登録しましたが、招待メールを送信できませんでした。${opened.message}`);
+        }
+        const sender = opened.data;
         const result = await sendMails(sender, jobs).finally(() => sender.close());
 
         if (result.sent.length > 0) {

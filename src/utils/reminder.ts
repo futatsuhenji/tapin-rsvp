@@ -100,14 +100,15 @@ export function getUnavailableReason(
  *
  * @param event - イベント
  * @param message - 本文に追記するメッセージ
- * @returns 送信対象の人数と、送信に成功・失敗した件数
+ * @returns 送信対象の人数、送信に成功・失敗した件数、送信時に発生したエラー
+ * @throws イベントの送信元を使用できない場合は `MailSenderUnavailableError` を投げる
  */
 export async function sendReminderMails(
     event: ReminderEvent,
     message?: string,
-): Promise<{ total: number; sent: number; failed: number }> {
+): Promise<{ total: number; sent: number; failed: number; errors: unknown[] }> {
     const targets = await findReminderTargets(event.id);
-    if (targets.length === 0) return { total: 0, sent: 0, failed: 0 };
+    if (targets.length === 0) return { total: 0, sent: 0, failed: 0, errors: [] };
 
     const schedule = [formatDateTime(event.startsAt), formatDateTime(event.endsAt)].filter(Boolean).join(' 〜 ');
     const deadline = formatDateTime(event.registrationEndsAt);
@@ -144,5 +145,10 @@ export async function sendReminderMails(
         console.error('Failed to record reminder delivery results:', e);
     }
 
-    return { total: targets.length, sent: result.sent.length, failed: result.failed.length };
+    return {
+        total: targets.length,
+        sent: result.sent.length,
+        failed: result.failed.length,
+        errors: result.failed.map(({ error }) => error),
+    };
 }

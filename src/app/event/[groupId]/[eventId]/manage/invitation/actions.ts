@@ -12,9 +12,9 @@ import { AttendanceType } from '@/db/enums';
 import { attendances, eventMails, eventSmtpSettings, events, users } from '@/db/schema';
 import { PgErrorCode, getDatabase, isPgError } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
-import { getEventMailSender } from '@/utils/eventMail';
+import { openEventMailSender } from '@/utils/eventMail';
 import { isInvitationSent } from '@/utils/invitation';
-import { recordDeliveryResults, sendMails } from '@/utils/mailSender';
+import { describeSendFailure, recordDeliveryResults, sendMails } from '@/utils/mailSender';
 import { buildInvitationMail } from '@/utils/mailTemplates';
 
 import type { JSONContent } from '@tiptap/react';
@@ -252,7 +252,9 @@ export async function sendInvitation(
         return { key: attendee.userId, message };
     });
 
-    const sender = await getEventMailSender(database, eventId);
+    const opened = await openEventMailSender(database, eventId);
+    if (!opened.ok) return opened;
+    const sender = opened.data;
     const result = await sendMails(sender, jobs).finally(() => sender.close());
 
     // 送信に成功した宛先のみを送信済み（未回答）にする
@@ -275,7 +277,9 @@ export async function sendInvitation(
         failed: result.failed.length,
         undeliverable,
     };
-    if (summary.total > 0 && summary.sent === 0) return failure('メールの送信に失敗しました');
+    if (summary.total > 0 && summary.sent === 0) {
+        return failure(describeSendFailure(result.failed.map(({ error }) => error), 'メールの送信に失敗しました'));
+    }
     return success(summary);
 }
 

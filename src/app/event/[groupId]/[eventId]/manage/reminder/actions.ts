@@ -11,6 +11,8 @@ import { ReminderScheduleStatus } from '@/db/enums';
 import { events, reminderSchedules } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, success } from '@/utils/action';
+import { describeSendFailure } from '@/utils/mailSender';
+import { MailSenderUnavailableError } from '@/utils/mailSenderError';
 import { findReminderEvent, findReminderTargets, getUnavailableReason, sendReminderMails } from '@/utils/reminder';
 import { getReminderDueAt, REMINDER_OFFSETS } from '@/utils/reminderTiming';
 
@@ -109,9 +111,16 @@ export async function sendReminder(
     const unavailableReason = getUnavailableReason(event);
     if (unavailableReason) return failure(unavailableReason);
 
-    const { total, sent, failed } = await sendReminderMails(event, parsed.data || undefined);
+    let result: Awaited<ReturnType<typeof sendReminderMails>>;
+    try {
+        result = await sendReminderMails(event, parsed.data || undefined);
+    } catch (e) {
+        if (e instanceof MailSenderUnavailableError) return failure(e.message);
+        throw e;
+    }
+    const { total, sent, failed, errors } = result;
     if (total === 0) return failure('未回答の参加者がいません');
-    if (sent === 0) return failure('リマインドの送信に失敗しました');
+    if (sent === 0) return failure(describeSendFailure(errors, 'リマインドの送信に失敗しました'));
     return success({
         message: failed > 0
             ? `${sent}名にリマインドを送信しました（${failed}件は送信に失敗しました）`
