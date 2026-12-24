@@ -6,10 +6,12 @@
 import { useState } from 'react';
 
 import { logout } from '@/app/logout/actions';
+import { useDialogs } from '@/components/dialogProvider';
 import { Button } from '@/components/ui/button';
 
 
 export default function LogoutButton() {
+    const { alert } = useDialogs();
     const [isLoggingOut, setIsLoggingOut] = useState(false);
 
     const handleLogout = async () => {
@@ -20,8 +22,8 @@ export default function LogoutButton() {
             globalThis.location.assign('/login');
         } catch (e) {
             console.error(e);
-            alert('ログアウトに失敗しました。時間をおいて再度お試しください。');
             setIsLoggingOut(false);
+            await alert({ title: 'ログアウトに失敗しました', message: '時間をおいて再度お試しください。' });
         }
     };
 

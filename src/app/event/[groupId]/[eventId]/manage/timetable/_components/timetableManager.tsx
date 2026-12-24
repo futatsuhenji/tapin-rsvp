@@ -8,6 +8,7 @@ import { useState } from 'react';
 import TimetableItemForm from './timetableItemForm';
 import TimetableEntry from '../../../_components/timetableEntry';
 import { addTimetableItem, removeTimetableItem, updateTimetableItem } from '../actions';
+import { useDialogs } from '@/components/dialogProvider';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, EmptyState } from '@/components/ui/card';
 import { Alert, Message } from '@/components/ui/message';
@@ -24,6 +25,7 @@ export default function TimetableManager({ groupId, eventId, items, period }: {
     items: readonly TimetableItem[];
     period: EventPeriod;
 }) {
+    const { confirm } = useDialogs();
     const [editingId, setEditingId] = useState<string | null>(null);
     const [removingId, setRemovingId] = useState<string | null>(null);
     const [message, setMessage] = useState<string | null>(null);
@@ -50,7 +52,12 @@ export default function TimetableManager({ groupId, eventId, items, period }: {
     };
 
     const removeItem = async ({ id, title }: TimetableItem) => {
-        if (!globalThis.confirm(`「${title}」を削除しますか？`)) return;
+        const confirmed = await confirm({
+            title: `「${title}」を削除しますか？`,
+            confirmLabel: '削除',
+            isDanger: true,
+        });
+        if (!confirmed) return;
         setRemovingId(id);
         setMessage(null);
         setError(null);

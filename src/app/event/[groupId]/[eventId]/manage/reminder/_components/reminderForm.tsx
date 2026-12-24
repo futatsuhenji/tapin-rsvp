@@ -7,6 +7,7 @@ import { useState } from 'react';
 
 import { sendReminder } from '../actions';
 import type { ReminderStatus } from '../actions';
+import { useDialogs } from '@/components/dialogProvider';
 import RefreshButton from '@/components/refreshButton';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, Fact, Facts } from '@/components/ui/card';
@@ -20,12 +21,17 @@ export default function ReminderForm({ groupId, eventId, status }: {
     eventId: string;
     status: ReminderStatus;
 }) {
+    const { confirm } = useDialogs();
     const [message, setMessage] = useState('');
     const [isSending, setIsSending] = useState(false);
     const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
 
     const handleSend = async () => {
-        if (!globalThis.confirm(`未回答の${status.targets}名にリマインドを送信しますか？`)) return;
+        const confirmed = await confirm({
+            title: `未回答の${status.targets}名にリマインドを送信しますか？`,
+            confirmLabel: '送信',
+        });
+        if (!confirmed) return;
         setIsSending(true);
         setResult(null);
         try {

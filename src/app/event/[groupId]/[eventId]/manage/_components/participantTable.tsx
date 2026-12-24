@@ -9,6 +9,7 @@ import { removeMember } from '../actions';
 import type { ManageData } from '../actions';
 import AttendanceHistoryButton from './attendanceHistoryButton';
 import EditParticipantButton from './editParticipantButton';
+import { useDialogs } from '@/components/dialogProvider';
 import ParticipantDetailList from '@/components/participantDetailList';
 import { AttendanceBadge, Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -30,11 +31,17 @@ export default function ParticipantTable({ groupId, eventId, attendees, detailLa
     /** 参加者の情報の変更と、参加者の削除ができるか */
     canEdit: boolean;
 }) {
+    const { confirm } = useDialogs();
     const [removingId, setRemovingId] = useState<string | null>(null);
     const [error, setError] = useState('');
 
     const handleRemove = async (attendee: Attendee) => {
-        if (!globalThis.confirm(`${attendee.name} さんを参加者から削除しますか？`)) return;
+        const confirmed = await confirm({
+            title: `${attendee.name} さんを参加者から削除しますか？`,
+            confirmLabel: '削除',
+            isDanger: true,
+        });
+        if (!confirmed) return;
         setRemovingId(attendee.id);
         setError('');
         try {

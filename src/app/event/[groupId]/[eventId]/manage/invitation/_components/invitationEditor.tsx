@@ -5,6 +5,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import { useDialogs } from '@/components/dialogProvider';
 import RichMailEditor from '@/components/richMailEditor';
 import { Page, PageHeader } from '@/components/page';
 import { Button } from '@/components/ui/button';
@@ -117,6 +118,7 @@ export default function InvitationEditor({ groupId, eventId, invitation, initial
     /** 出席者の一覧の共有が有効か */
     visitorListSharing: boolean;
 }) {
+    const { alert, confirm } = useDialogs();
     const [mode, setMode] = useState<Mode>(getInitialMode(invitation));
 
     const [mail, setMail] = useState<EventMail>({
@@ -255,7 +257,7 @@ export default function InvitationEditor({ groupId, eventId, invitation, initial
         if (mode !== 'view') {
             const saved = await handleSave();
             if (!saved) {
-                alert('メールの保存に失敗しました');
+                void alert({ title: 'メールの保存に失敗しました' });
                 return;
             }
             const smtpSaved = await handleSaveSmtp();
@@ -266,16 +268,16 @@ export default function InvitationEditor({ groupId, eventId, invitation, initial
             const result = await sendInvitation(groupId, eventId);
             if (result.ok) {
                 const notice = buildSendFailureNotice(result.data);
-                if (notice) alert(notice);
+                if (notice) void alert({ title: '一部のメールを送信できませんでした', message: notice });
                 // 高度な編集で作成したメールは、送信後もリッチエディタのプレビューで本文を表示する
                 setMode('view');
             } else {
                 console.error('Failed to send mail:', result.message);
-                alert('メールの送信に失敗しました');
+                void alert({ title: 'メールの送信に失敗しました' });
             }
         } catch (e) {
             console.error('Failed to send mail:', e);
-            alert('メールの送信に失敗しました');
+            void alert({ title: 'メールの送信に失敗しました' });
         } finally {
             setIsSending(false);
         }
@@ -283,7 +285,13 @@ export default function InvitationEditor({ groupId, eventId, invitation, initial
 
     const switchToNormalMode = async () => {
         if (!canEdit) return;
-        if (!globalThis.confirm('文字の書式や画像、リンク先は失われます。通常モードに切り替えますか？')) return;
+        const confirmed = await confirm({
+            title: '通常モードに切り替えますか？',
+            message: '文字の書式や画像、リンク先は失われます。',
+            confirmLabel: '切り替える',
+            isDanger: true,
+        });
+        if (!confirmed) return;
         const plain = customHtml ? htmlToPlainText(customHtml) : mail.body;
         setIsSaving(true);
         try {
@@ -303,7 +311,7 @@ export default function InvitationEditor({ groupId, eventId, invitation, initial
             setIsOpenEditor(false);
         } catch (e) {
             console.error('Failed to convert to normal mode:', e);
-            alert('通常モードへの切り替えに失敗しました');
+            void alert({ title: '通常モードへの切り替えに失敗しました' });
         } finally {
             setIsSaving(false);
         }

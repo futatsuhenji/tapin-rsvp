@@ -6,6 +6,7 @@
 import { useState } from 'react';
 
 import { cancelReminderSchedule, createReminderSchedule } from '../actions';
+import { useDialogs } from '@/components/dialogProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -45,6 +46,7 @@ export default function ReminderScheduleManager({ groupId, eventId, registration
     schedules: readonly ReminderScheduleItem[];
 }) {
     const [timing, setTiming] = useState(registrationEndsAt ? DEFAULT_TIMING : CUSTOM_TIMING);
+    const { confirm } = useDialogs();
     const [scheduledAt, setScheduledAt] = useState(''); // datetime-local string
     const [message, setMessage] = useState('');
     const [isBusy, setIsBusy] = useState(false);
@@ -84,7 +86,12 @@ export default function ReminderScheduleManager({ groupId, eventId, registration
     };
 
     const handleCancel = async (schedule: ReminderScheduleItem) => {
-        if (!globalThis.confirm(`${formatDateTime(schedule.sendsAt)} の自動リマインドを取り消しますか？`)) return;
+        const confirmed = await confirm({
+            title: `${formatDateTime(schedule.sendsAt)} の自動リマインドを取り消しますか？`,
+            confirmLabel: '取り消す',
+            isDanger: true,
+        });
+        if (!confirmed) return;
         setIsBusy(true);
         setResult(null);
         try {

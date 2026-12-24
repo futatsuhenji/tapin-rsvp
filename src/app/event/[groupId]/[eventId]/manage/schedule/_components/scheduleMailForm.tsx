@@ -6,6 +6,7 @@
 import { useState } from 'react';
 
 import { sendScheduleMail } from '../actions';
+import { useDialogs } from '@/components/dialogProvider';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Checkbox, Field, Textarea } from '@/components/ui/form';
@@ -37,6 +38,7 @@ export default function ScheduleMailForm({ groupId, eventId, surveyId, kind, tot
     /** 未回答の候補日がある参加者の人数 */
     unanswered: number;
 }) {
+    const { confirm } = useDialogs();
     const [unansweredOnly, setUnansweredOnly] = useState(true);
     const [message, setMessage] = useState('');
     const [isSending, setIsSending] = useState(false);
@@ -47,7 +49,11 @@ export default function ScheduleMailForm({ groupId, eventId, surveyId, kind, tot
     const sendLabel = count > 0 ? `${count} 名に${name}を送信` : '送信対象がいません';
 
     const handleSend = async () => {
-        if (!globalThis.confirm(`${count}名に${name}を送信しますか？`)) return;
+        const confirmed = await confirm({
+            title: `${count}名に${name}を送信しますか？`,
+            confirmLabel: '送信',
+        });
+        if (!confirmed) return;
         setIsSending(true);
         setResult(null);
         try {

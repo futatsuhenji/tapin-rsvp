@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { saveSchedule } from '../actions';
+import { useDialogs } from '@/components/dialogProvider';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Field, Input, Textarea } from '@/components/ui/form';
@@ -51,6 +52,7 @@ export default function ScheduleEditor({ groupId, eventId, schedule }: {
         candidates: Array<ScheduleCandidate & { answerCount: number }>;
     } | null;
 }) {
+    const { confirm } = useDialogs();
     const router = useRouter();
     const [description, setDescription] = useState(schedule?.description ?? '');
     const [closesAt, setClosesAt] = useState(toDateTimeInputValue(schedule?.closesAt ?? null));
@@ -88,10 +90,15 @@ export default function ScheduleEditor({ groupId, eventId, schedule }: {
         setCandidates((previous) => previous.map((item) => (item.key === key ? { ...item, ...change } : item)));
     };
 
-    const removeCandidate = ({ key, id, answerCount }: CandidateDraft) => {
+    const removeCandidate = async ({ key, id, answerCount }: CandidateDraft) => {
         if (id && answerCount > 0) {
-            const message = `この候補日には${answerCount}名が回答しています。削除すると、この候補日への回答は見られなくなります。ほかの候補日への回答は残ります。削除しますか？`;
-            if (!globalThis.confirm(message)) return;
+            const confirmed = await confirm({
+                title: 'この候補日を削除しますか？',
+                message: `${answerCount}名が回答しています。削除すると、この候補日への回答は見られなくなります。ほかの候補日への回答は残ります。`,
+                confirmLabel: '削除',
+                isDanger: true,
+            });
+            if (!confirmed) return;
             setConfirmedRemovals((previous) => [...previous, id]);
         }
         setCandidates((previous) => previous.filter((item) => item.key !== key));
@@ -153,7 +160,7 @@ export default function ScheduleEditor({ groupId, eventId, schedule }: {
                             candidate={candidate}
                             disabled={isSaving}
                             onChange={(change) => updateCandidate(candidate.key, change)}
-                            onRemove={candidates.length > 1 ? () => removeCandidate(candidate) : undefined}
+                            onRemove={candidates.length > 1 ? () => void removeCandidate(candidate) : undefined}
                         />
                     ))}
                 </ol>

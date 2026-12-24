@@ -6,6 +6,7 @@
 import { useState } from 'react';
 
 import { sendSurveyInvitation } from '../actions';
+import { useDialogs } from '@/components/dialogProvider';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Checkbox, Field, Select, Textarea } from '@/components/ui/form';
@@ -26,6 +27,7 @@ export default function SurveyMailForm({ groupId, eventId, surveyId, counts }: {
     /** 送信対象の範囲ごとの人数 */
     counts: Record<SurveyAudience, { total: number; unanswered: number }>;
 }) {
+    const { confirm } = useDialogs();
     const [audience, setAudience] = useState<SurveyAudience>('all');
     const [unansweredOnly, setUnansweredOnly] = useState(true);
     const [message, setMessage] = useState('');
@@ -36,7 +38,11 @@ export default function SurveyMailForm({ groupId, eventId, surveyId, counts }: {
     const sendLabel = count > 0 ? `${count} 名に案内メールを送信` : '送信対象がいません';
 
     const handleSend = async () => {
-        if (!globalThis.confirm(`${count}名に案内メールを送信しますか？`)) return;
+        const confirmed = await confirm({
+            title: `${count}名に案内メールを送信しますか？`,
+            confirmLabel: '送信',
+        });
+        if (!confirmed) return;
         setIsSending(true);
         setResult(null);
         try {
