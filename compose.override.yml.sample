@@ -5,5 +5,26 @@ services:
         NEXT_PUBLIC_APP_URL: http://localhost:3000
     environment:
       NEXT_PUBLIC_APP_URL: http://localhost:3000
+      # Google ウォレットを使う場合
+      # GOOGLE_WALLET_SERVICE_ACCOUNT_KEY_FILE: /run/secrets/google_wallet_service_account_key
+      # Apple ウォレットを使う場合
+      # APPLE_WALLET_CERTIFICATE_FILE: /run/secrets/apple_wallet_certificate
+      # APPLE_WALLET_PRIVATE_KEY_FILE: /run/secrets/apple_wallet_private_key
+      # APPLE_WALLET_PRIVATE_KEY_PASSPHRASE_FILE: /run/secrets/apple_wallet_private_key_passphrase
+    # secrets:
+    #   - google_wallet_service_account_key
+    #   - apple_wallet_certificate
+    #   - apple_wallet_private_key
+    #   - apple_wallet_private_key_passphrase
     ports:
       - 3000:3000
+
+# secrets:
+#   google_wallet_service_account_key:
+#     file: .secrets/google_wallet_service_account_key
+#   apple_wallet_certificate:
+#     file: .secrets/apple_wallet_certificate
+#   apple_wallet_private_key:
+#     file: .secrets/apple_wallet_private_key
+#   apple_wallet_private_key_passphrase:
+#     file: .secrets/apple_wallet_private_key_passphrase

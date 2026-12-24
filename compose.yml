@@ -41,6 +41,9 @@ services:
       SMTP_PASSWORD_FILE: /run/secrets/smtp_password
       DATABASE_URL_FILE: /run/secrets/database_url
       VALKEY_URL_FILE: /run/secrets/valkey_url
+      GOOGLE_WALLET_ISSUER_ID: ${GOOGLE_WALLET_ISSUER_ID:-}
+      APPLE_WALLET_TEAM_ID: ${APPLE_WALLET_TEAM_ID:-}
+      APPLE_WALLET_PASS_TYPE_ID: ${APPLE_WALLET_PASS_TYPE_ID:-}
     secrets:
       - jwt_secret
       - smtp_password

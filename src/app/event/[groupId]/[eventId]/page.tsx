@@ -15,7 +15,9 @@ import { attendances, eventAdministrators, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { buildEventPageLink } from '@/utils/attendance';
 import { recordAttendanceHistory } from '@/utils/attendanceHistory';
+import { getAppleWalletConfig } from '@/utils/appleWallet';
 import { getAttendanceTokenFromCookieStore, getJwtFromCookieStore } from '@/utils/auth';
+import { getGoogleWalletConfig } from '@/utils/googleWallet';
 import { buildLoginPath } from '@/utils/loginPath';
 import { sendAttendanceConfirmationMail } from '@/utils/mail';
 import { findSchedule, getScheduleStatus } from '@/utils/schedule';
@@ -206,6 +208,11 @@ export default async function EventParticipantRoute({
     // 日時が未定の間は、招待メールが届いていない参加者に出欠を尋ねない
     const isAttendancePending = isScheduling && !event.startsAt && !isInvited;
 
+    const wallets = {
+        google: await getGoogleWalletConfig() !== null,
+        apple: await getAppleWalletConfig() !== null,
+    };
+
     return (
         <EventParticipantPage
             groupId={groupId}
@@ -229,6 +236,7 @@ export default async function EventParticipantRoute({
             surveySection={requester && initialAttendance && (
                 <SurveySection groupId={groupId} eventId={eventId} userId={requester.userId} />
             )}
+            wallets={wallets}
         />
     );
 }

@@ -51,3 +51,18 @@ pnpm dev
 ```sh
 docker compose up --build
 ```
+
+### ウォレットへの対応（任意）
+
+設定すると、参加者が受付用QRコードをウォレットに追加できるようになります。設定していないウォレットのボタンは表示されません。
+
+- Google ウォレット
+  1. [Google Pay & Wallet Console](https://pay.google.com/business/console) で発行者アカウントを作成し、発行者IDを `GOOGLE_WALLET_ISSUER_ID` に設定
+  2. Google CloudでGoogle Wallet APIを有効にしてサービスアカウントを作成し、鍵（JSON）を `GOOGLE_WALLET_SERVICE_ACCOUNT_KEY` に設定
+  3. Google Pay & Wallet Consoleで、サービスアカウントのメールアドレスを「デベロッパー」のユーザーとして追加
+  4. テストユーザーで一度ウォレットに追加してから、公開アクセスを申請（承認されるまでは、テストユーザーだけが追加できる）
+- Apple ウォレット（Apple Developer Programへの登録が必要）
+  1. [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources) でPass Type IDと証明書を作成し、`APPLE_WALLET_TEAM_ID`・`APPLE_WALLET_PASS_TYPE_ID` を設定
+  2. 証明書（PEM）を `APPLE_WALLET_CERTIFICATE`、秘密鍵（PEM）を `APPLE_WALLET_PRIVATE_KEY`、そのパスフレーズを `APPLE_WALLET_PRIVATE_KEY_PASSPHRASE` に設定
+
+Dockerで秘密情報をファイルとして渡す方法は、`compose.override.yml.sample` を参照してください。
