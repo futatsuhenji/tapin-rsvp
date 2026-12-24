@@ -22,7 +22,7 @@ export const ADMINISTRATOR_ROLE_LABELS: Record<AdministratorRole, string> = {
 export const ADMINISTRATOR_ROLE_DESCRIPTIONS: Record<AdministratorRole, string> = {
     ADMINISTRATOR: 'すべての操作ができます。',
     RECEPTIONIST: '当日受付と会費の徴収だけ可能です。',
-    VIEWER: '出欠と受付状況の閲覧だけ可能です。メールアドレスは表示されません。',
+    VIEWER: '出欠と受付状況の閲覧だけ可能です。メールアドレスと追加情報は表示されません。',
 };
 
 /** 出欠状況を閲覧できる役割 */

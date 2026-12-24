@@ -11,6 +11,7 @@ import { getDatabase } from '@/lib/database';
 import { requireEventManager } from '@/utils/action';
 import { RECEPTION_ATTENDANCE_LABELS } from '@/utils/attendanceLabels';
 import { buildContentDisposition, buildCsv } from '@/utils/csv';
+import { collectDetailLabels } from '@/utils/participantDetails';
 
 import type { NextRequest } from 'next/server';
 
@@ -44,6 +45,7 @@ export async function GET(
                     comment: true,
                     isMailOpened: true,
                     updatedAt: true,
+                    details: true,
                 },
                 with: { user: { columns: { id: true, name: true, email: true } } },
                 orderBy: [asc(attendances.createdAt)],
@@ -57,10 +59,16 @@ export async function GET(
     const receptionMap = new Map(event.receptions.map((reception) => [reception.visitorId, reception.isRecepted]));
     const feeMap = new Map(event.feeReceipts.map((fee) => [fee.visitorId, fee]));
 
+    const detailLabels = collectDetailLabels(event.attendances);
+
     const csv = buildCsv([
-        ['名前', 'メールアドレス', '出欠', 'コメント', '最終更新', '招待メール', '受付', '会費（円）', '徴収済み（円）'],
+        [
+            '名前', 'メールアドレス', '出欠', 'コメント', '最終更新', '招待メール', '受付', '会費（円）', '徴収済み（円）',
+            ...detailLabels,
+        ],
         ...event.attendances.map((attendance) => {
             const fee = feeMap.get(attendance.user.id);
+            const details = new Map(attendance.details.map(({ label, value }) => [label, value]));
             return [
                 attendance.user.name,
                 attendance.user.email,
@@ -71,6 +79,7 @@ export async function GET(
                 receptionMap.get(attendance.user.id) ? '受付済み' : '未受付',
                 fee?.amount,
                 fee?.receipted,
+                ...detailLabels.map((label) => details.get(label)),
             ];
         }),
     ]);

@@ -272,6 +272,9 @@ export const surveyResponses = pgTable('survey_responses', {
 ]);
 
 
+/** 参加者の追加情報（名前・メールアドレス以外の任意の項目） */
+export type ParticipantDetail = { label: string; value: string };
+
 /** 出欠情報兼メール送信管理 */
 export const attendances = pgTable('attendances', {
     eventId: text('event_id').notNull(),
@@ -284,6 +287,8 @@ export const attendances = pgTable('attendances', {
     deliveryError: text('delivery_error'),
     attendance: attendanceType('attendance'),
     comment: text('comment'),
+    /** 管理者が登録した追加情報（項目の順序を保つため配列とする） */
+    details: jsonb('details').$type<ParticipantDetail[]>().notNull().default([]),
     ...timestamps(),
 }, (t) => [
     primaryKey({ name: 'attendances_pkey', columns: [t.eventId, t.userId] }),
