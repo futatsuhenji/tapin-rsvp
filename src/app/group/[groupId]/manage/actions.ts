@@ -13,6 +13,7 @@ import { attendances, eventAdministrators, eventGroupAdministrators, eventGroups
 import { getDatabase } from '@/lib/database';
 import { failure, success } from '@/utils/action';
 import { parseDateTimeInputValue } from '@/utils/dateTime';
+import { getGroupParticipants } from '@/utils/groupParticipants';
 
 import type { ActionResult } from '@/utils/action';
 
@@ -151,13 +152,11 @@ export async function createEvent(groupId: string, form: EventForm): Promise<str
 
         await tx.insert(eventAdministrators).values({ eventId: event.id, userId: ownerId });
 
-        const groupAdmins = await tx
-            .select({ userId: eventGroupAdministrators.userId })
-            .from(eventGroupAdministrators)
-            .where(eq(eventGroupAdministrators.groupId, groupId));
-        await tx.insert(attendances)
-            .values([ownerId, ...groupAdmins.map((admin) => admin.userId)].map((userId) => ({ eventId: event.id, userId })))
-            .onConflictDoNothing();
+        const participants = await getGroupParticipants(tx, groupId);
+        if (participants.length > 0) {
+            await tx.insert(attendances)
+                .values(participants.map(({ id, details }) => ({ eventId: event.id, userId: id, details })));
+        }
         return event.id;
     });
 }
