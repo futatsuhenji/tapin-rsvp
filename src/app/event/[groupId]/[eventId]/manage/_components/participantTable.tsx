@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { removeMember } from '../actions';
 import type { ManageData } from '../actions';
 import AttendanceHistoryButton from './attendanceHistoryButton';
-import EditDetailsButton from './editDetailsButton';
+import EditParticipantButton from './editParticipantButton';
 import ParticipantDetailList from '@/components/participantDetailList';
 import { AttendanceBadge, Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,13 +19,15 @@ import { formatDateTime } from '@/utils/dateTime';
 type Attendee = ManageData['attendees'][number];
 
 /** 参加者と回答の一覧 */
-export default function ParticipantTable({ groupId, eventId, attendees, detailLabels, canEdit }: {
+export default function ParticipantTable({ groupId, eventId, attendees, detailLabels, mailSent, canEdit }: {
     groupId: string;
     eventId: string;
     attendees: ReadonlyArray<Attendee>;
     /** イベントの参加者の追加情報に使われている項目名 */
     detailLabels: readonly string[];
-    /** 追加情報の変更と、参加者の削除ができるか */
+    /** 招待メールを送信済みか */
+    mailSent: boolean;
+    /** 参加者の情報の変更と、参加者の削除ができるか */
     canEdit: boolean;
 }) {
     const [removingId, setRemovingId] = useState<string | null>(null);
@@ -83,11 +85,13 @@ export default function ParticipantTable({ groupId, eventId, attendees, detailLa
                                 />
                                 {canEdit && (
                                     <>
-                                        <EditDetailsButton
+                                        <EditParticipantButton
                                             groupId={groupId}
                                             eventId={eventId}
                                             attendee={attendee}
                                             detailLabels={detailLabels}
+                                            mailSent={mailSent}
+                                            onInvitationError={setError}
                                         />
                                         <Button
                                             variant="danger"

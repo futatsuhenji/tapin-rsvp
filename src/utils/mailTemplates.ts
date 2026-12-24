@@ -304,3 +304,43 @@ export function buildLoginMail({ verifyUrl, code }: { verifyUrl: string; code: s
         ].join('\n'),
     };
 }
+
+
+/**
+ * メールアドレスの変更を確認するメール（変更後のアドレス宛）の本文を生成する。
+ *
+ * @param code - 確認コード
+ * @returns メールの本文
+ */
+export function buildEmailChangeMail({ code }: { code: string }): MailBody {
+    const instruction = '設定画面で次の確認コードを入力すると、Tap\'n出欠のメールアドレスがこのアドレスに変更されます。';
+    const note = '確認コードの有効期限は5分間です。このメールに心当たりがない場合は、確認コードを誰にも伝えずに破棄してください。';
+    return {
+        html: mailDocument({
+            body: [
+                mailHeading('メールアドレスの変更'),
+                mailText(instruction),
+                mailCode(code),
+                mailNote(note),
+            ].join(''),
+        }),
+        text: [instruction, '', code, '', note].join('\n'),
+    };
+}
+
+
+/**
+ * メールアドレスが変更されたことを知らせるメール（変更前のアドレス宛）の本文を生成する。
+ *
+ * @returns メールの本文
+ */
+export function buildEmailChangedMail(): MailBody {
+    const content = 'Tap\'n出欠に登録されているメールアドレスが、このアドレスから別のアドレスに変更されました。';
+    const note = '心当たりがない場合は、第三者がアカウントを操作したおそれがあります。サービスの運営者にご連絡ください。';
+    return {
+        html: mailDocument({
+            body: [mailHeading('メールアドレスを変更しました'), mailText(content), mailNote(note)].join(''),
+        }),
+        text: [content, '', note].join('\n'),
+    };
+}

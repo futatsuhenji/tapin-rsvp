@@ -3,12 +3,22 @@
 
 'use server';
 
+import cuid from 'cuid';
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { refresh } from 'next/cache';
 import { z } from 'zod';
 
 import { AdministratorRole, AttendanceType } from '@/db/enums';
-import { attendanceHistories, attendances, eventFees, events, users } from '@/db/schema';
+import {
+    attendanceHistories,
+    attendances,
+    eventFees,
+    events,
+    receptions,
+    surveyResponses,
+    surveys,
+    users,
+} from '@/db/schema';
 import { getDatabase } from '@/lib/database';
 import { failure, requireEventManager, requireEventRole, success } from '@/utils/action';
 import { ATTENDANCE_VIEW_ROLES, limitParticipantByRole } from '@/utils/administratorRole';
@@ -19,7 +29,7 @@ import { buildInvitationMail } from '@/utils/mailTemplates';
 import { collectDetailLabels, mergeDetails, parseDetailColumns, validateDetails } from '@/utils/participantDetails';
 
 import type { ParticipantDetail } from '@/db/schema';
-import type { DatabaseOrTransaction } from '@/lib/database';
+import type { DatabaseOrTransaction, Transaction } from '@/lib/database';
 import type { ActionResult } from '@/utils/action';
 
 
@@ -412,26 +422,113 @@ export async function addMember(
 
 
 /**
- * 参加者の追加情報を変更する。
+ * イベントの参加者を、別のメールアドレスのユーザーに付け替える。
+ *
+ * メールアドレスはログインに使用され、ユーザーはイベント間で共有される。イベントの管理者が他人のアカウントを
+ * 乗っ取れないよう、ユーザーのメールアドレスは書き換えず、このイベントの記録のみを変更後のユーザーに移す。
+ *
+ * @param tx - トランザクション
+ * @param eventId - イベントID
+ * @param userId - 現在の参加者のユーザーID
+ * @param email - 変更後のメールアドレス
+ * @returns 変更後の参加者のユーザーID
+ */
+async function changeMemberEmail(
+    tx: Transaction,
+    eventId: string,
+    userId: string,
+    email: string,
+): Promise<ActionResult<string>> {
+    const [current] = await tx
+        .select({ name: users.name, email: users.email })
+        .from(attendances)
+        .innerJoin(users, eq(users.id, attendances.userId))
+        .where(and(eq(attendances.eventId, eventId), eq(attendances.userId, userId)))
+        .for('update', { of: attendances });
+    if (!current) return failure('参加者が見つかりません');
+    if (current.email.toLowerCase() === email.toLowerCase()) return success(userId);
+
+    // 名前を指定せずに追加した参加者は、名前がメールアドレスになっている
+    const isNameEmail = current.name.trim().toLowerCase() === current.email.toLowerCase();
+    // 既存のユーザーは変更しない
+    const [{ id: newUserId }] = await tx.insert(users)
+        .values({ email, name: isNameEmail ? email : current.name })
+        .onConflictDoUpdate({ target: users.email, set: { updatedAt: sql`${users.updatedAt}` } })
+        .returning({ id: users.id });
+
+    const isAttendee = await tx.$count(
+        attendances,
+        and(eq(attendances.eventId, eventId), eq(attendances.userId, newUserId)),
+    ) > 0;
+    if (isAttendee) return failure('このメールアドレスの参加者がすでに登録されています');
+
+    // 回答の変更履歴は、外部キーの連鎖更新によって移る
+    await tx.update(attendances)
+        .set({
+            userId: newUserId,
+            // 変更前のアドレスに送信したメールのリンクを無効にする
+            secret: cuid(),
+            isMailOpened: false,
+            deliveryFailedAt: null,
+            deliveryError: null,
+            updatedAt: sql`${attendances.updatedAt}`,
+        })
+        .where(and(eq(attendances.eventId, eventId), eq(attendances.userId, userId)));
+
+    // 変更後のユーザーが以前に参加者だった場合は記録が残っているため、移す記録と重複するものを除く
+    for (const table of [receptions, eventFees]) {
+        const isMoved = and(eq(table.eventId, eventId), eq(table.visitorId, userId));
+        if (await tx.$count(table, isMoved) === 0) continue;
+        await tx.delete(table).where(and(eq(table.eventId, eventId), eq(table.visitorId, newUserId)));
+        await tx.update(table).set({ visitorId: newUserId, updatedAt: sql`${table.updatedAt}` }).where(isMoved);
+    }
+
+    const responses = await tx
+        .select({ surveyId: surveyResponses.surveyId })
+        .from(surveyResponses)
+        .innerJoin(surveys, eq(surveys.id, surveyResponses.surveyId))
+        .where(and(eq(surveys.eventId, eventId), eq(surveyResponses.userId, userId)));
+    if (responses.length > 0) {
+        const isMovedSurvey = inArray(surveyResponses.surveyId, responses.map(({ surveyId }) => surveyId));
+        await tx.delete(surveyResponses).where(and(isMovedSurvey, eq(surveyResponses.userId, newUserId)));
+        await tx.update(surveyResponses)
+            .set({ userId: newUserId, updatedAt: sql`${surveyResponses.updatedAt}` })
+            .where(and(isMovedSurvey, eq(surveyResponses.userId, userId)));
+    }
+
+    return success(newUserId);
+}
+
+
+/**
+ * 参加者のメールアドレスと追加情報を変更する。
  *
  * @param groupId - グループID
  * @param eventId - イベントID
  * @param userId - 参加者のユーザーID
- * @param details - 変更後の追加情報（内容が空の項目は削除する）
+ * @param input - 変更後のメールアドレスと追加情報（内容が空の項目は削除する）
+ * @returns 変更後の参加者のユーザーID（メールアドレスを変更すると変わる）
  */
-export async function updateMemberDetails(
+export async function updateMember(
     groupId: string,
     eventId: string,
     userId: string,
-    details: ParticipantDetail[],
-): Promise<ActionResult> {
+    input: { email: string; details: ParticipantDetail[] },
+): Promise<ActionResult<string>> {
     await requireEventManager(groupId, eventId);
-    const parsed = validateDetails(details);
-    if (!parsed.ok) return parsed;
+    const parsedEmail = emailSchema.safeParse(input.email);
+    if (!parsedEmail.success) return failure('メールアドレスが正しくありません');
+    const parsedDetails = validateDetails(input.details);
+    if (!parsedDetails.ok) return parsedDetails;
+
     const database = await getDatabase();
-    if (!(await setDetails(database, eventId, userId, parsed.data))) return failure('参加者が見つかりません');
-    refresh();
-    return success();
+    const result = await database.transaction(async (tx): Promise<ActionResult<string>> => {
+        const changed = await changeMemberEmail(tx, eventId, userId, parsedEmail.data);
+        if (changed.ok) await setDetails(tx, eventId, changed.data, parsedDetails.data);
+        return changed;
+    });
+    if (result.ok) refresh();
+    return result;
 }
 
 

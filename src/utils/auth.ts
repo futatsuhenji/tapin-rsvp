@@ -129,6 +129,67 @@ export async function verifyEmailOtp(email: string, code: string): Promise<boole
 }
 
 
+function getEmailChangeKey(userId: string): string {
+    return `email-change:${userId}`;
+}
+
+
+/**
+ * メールアドレスの変更を確認するワンタイムパスワード（6桁の数字）を生成し認証DBに保存する。
+ *
+ * ログイン用のワンタイムパスワードとは別に管理し、変更を申し込んだユーザーのみが使用できる。
+ *
+ * @param userId - 変更を申し込んだユーザーのID
+ * @param email - 変更後のメールアドレス
+ * @returns ワンタイムパスワード
+ */
+export async function issueEmailChangeOtp(userId: string, email: string): Promise<string> {
+    const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
+    const redis = await getRedisClient();
+    const key = getEmailChangeKey(userId);
+    await redis.del(key);
+    await redis.hSet(key, { code: await hashOtp(code), attempts: '0', email });
+    await redis.expire(key, EMAIL_VERIFICATION_TTL_SECONDS);
+    return code;
+}
+
+
+/**
+ * メールアドレスの変更を確認するワンタイムパスワードを検証し、無効にする。
+ *
+ * 試行回数が上限を超えた場合もワンタイムパスワードを無効にする。
+ *
+ * @param userId - 変更を申し込んだユーザーのID
+ * @param code - 入力されたワンタイムパスワード
+ * @returns 変更後のメールアドレス（検証に失敗した場合は null）
+ */
+export async function consumeEmailChangeOtp(userId: string, code: string): Promise<string | null> {
+    const lua = `
+        local hashed = redis.call('HGET', KEYS[1], 'code')
+        if not hashed then
+            return false
+        end
+        local attempts = redis.call('HINCRBY', KEYS[1], 'attempts', 1)
+        if attempts > tonumber(ARGV[2]) then
+            redis.call('DEL', KEYS[1])
+            return false
+        end
+        if hashed ~= ARGV[1] then
+            return false
+        end
+        local email = redis.call('HGET', KEYS[1], 'email')
+        redis.call('DEL', KEYS[1])
+        return email
+    `;
+    const redis = await getRedisClient();
+    const result = await redis.eval(lua, {
+        keys: [getEmailChangeKey(userId)],
+        arguments: [await hashOtp(code), String(EMAIL_OTP_MAX_ATTEMPTS)],
+    });
+    return typeof result === 'string' ? result : null;
+}
+
+
 /**
  * ログインメールの送信回数を記録し、上限に達していないかを確認する。
  *
