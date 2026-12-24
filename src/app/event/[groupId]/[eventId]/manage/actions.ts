@@ -16,7 +16,10 @@ import { parseCsv, resolveColumnIndex } from '@/utils/csv';
 import { getEventMailSender } from '@/utils/eventMail';
 import { recordDeliveryResults, sendMails } from '@/utils/mailSender';
 import { buildInvitationMail } from '@/utils/mailTemplates';
+import { collectDetailLabels, mergeDetails, parseDetailColumns, validateDetails } from '@/utils/participantDetails';
 
+import type { ParticipantDetail } from '@/db/schema';
+import type { DatabaseOrTransaction } from '@/lib/database';
 import type { ActionResult } from '@/utils/action';
 
 
@@ -35,6 +38,8 @@ export type Attendee = {
     deliveryFailedAt: string | null;
     /** 不達時に送信先サーバーから返されたエラー（宛先を含むため、閲覧者には見せない） */
     deliveryError: string | null;
+    /** 追加情報（閲覧者には見せないため空） */
+    details: ParticipantDetail[];
 };
 
 export type ManageData = {
@@ -68,6 +73,8 @@ export type ManageData = {
         opened: number;
     };
     attendees: Attendee[];
+    /** 参加者の追加情報に使われている項目名 */
+    detailLabels: string[];
 };
 
 export type FeeData = {
@@ -85,6 +92,8 @@ export type ImportSummary = {
     processed: number;
     createdUsers: number;
     createdAttendances: number;
+    /** すでに参加者で、追加情報を加えた件数 */
+    updatedDetails: number;
     mailed: number;
     /** 招待メールの送信に失敗した件数 */
     mailFailed: number;
@@ -101,6 +110,7 @@ export type ImportSummary = {
 type ParsedCsvRow = {
     email: string;
     name?: string;
+    details: ParticipantDetail[];
 };
 
 const MAX_IMPORT_ROWS = 2000;
@@ -139,6 +149,8 @@ export async function getManageData(groupId: string, eventId: string): Promise<M
                     isMailOpened: true,
                     deliveryFailedAt: true,
                     deliveryError: true,
+                    details: true,
+                    createdAt: true,
                 },
                 with: { user: { columns: { id: true, name: true, email: true } } },
                 orderBy: [desc(attendances.updatedAt)],
@@ -174,8 +186,13 @@ export async function getManageData(groupId: string, eventId: string): Promise<M
             updatedAt: attendance.updatedAt.toISOString(),
             deliveryFailedAt: attendance.deliveryFailedAt?.toISOString() ?? null,
             deliveryError: role === AdministratorRole.VIEWER ? null : attendance.deliveryError,
+            details: role === AdministratorRole.VIEWER ? [] : attendance.details,
         };
     });
+    // 回答の更新によって項目の順序が変わらないよう、参加者を追加した順に集める
+    const detailLabels = role === AdministratorRole.VIEWER
+        ? []
+        : collectDetailLabels(event.attendances.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()));
 
     const openedCount = event.attendances.filter((attendance) => attendance.isMailOpened).length;
     const undeliverableCount = event.attendances.filter((attendance) => attendance.deliveryFailedAt).length;
@@ -203,6 +220,7 @@ export async function getManageData(groupId: string, eventId: string): Promise<M
         attendance: counts,
         delivery: { undeliverable: undeliverableCount },
         attendees,
+        detailLabels,
     };
 }
 
@@ -305,12 +323,37 @@ export async function applyStandardFee(groupId: string, eventId: string, amount:
 
 
 /**
- * 参加者を追加する。
+ * 参加者の追加情報を置き換える。
+ *
+ * @param database - データベースクライアントまたはトランザクション
+ * @param eventId - イベントID
+ * @param userId - 参加者のユーザーID
+ * @param details - 検証済みの追加情報
+ * @returns 参加者が存在し、置き換えたか
+ */
+async function setDetails(
+    database: DatabaseOrTransaction,
+    eventId: string,
+    userId: string,
+    details: ParticipantDetail[],
+): Promise<boolean> {
+    const updated = await database.update(attendances)
+        // 更新日時は回答の更新として表示するため、変更しない
+        .set({ details, updatedAt: sql`${attendances.updatedAt}` })
+        .where(and(eq(attendances.eventId, eventId), eq(attendances.userId, userId)))
+        .returning({ userId: attendances.userId });
+    return updated.length > 0;
+}
+
+
+/**
+ * 参加者を追加する。すでに参加者の場合は、追加情報のみを加える。
  *
  * @param groupId - グループID
  * @param eventId - イベントID
  * @param email - 参加者のメールアドレス
  * @param name - 参加者の名前（新規ユーザーの場合のみ使用）
+ * @param details - 参加者の追加情報
  * @returns 追加した参加者のユーザーID
  */
 export async function addMember(
@@ -318,10 +361,13 @@ export async function addMember(
     eventId: string,
     email: string,
     name?: string,
+    details: ParticipantDetail[] = [],
 ): Promise<ActionResult<string>> {
     await requireEventManager(groupId, eventId);
     const parsed = z.object({ email: z.email(), name: z.string().min(1).optional() }).safeParse({ email, name });
     if (!parsed.success) return failure('メールアドレスが正しくありません');
+    const parsedDetails = validateDetails(details);
+    if (!parsedDetails.ok) return parsedDetails;
 
     const database = await getDatabase();
     const result = await database.transaction(async (tx): Promise<ActionResult<string>> => {
@@ -340,12 +386,49 @@ export async function addMember(
             .onConflictDoUpdate({ target: users.email, set: { updatedAt: sql`${users.updatedAt}` } })
             .returning({ id: users.id });
 
-        await tx.insert(attendances).values({ eventId, userId: user.id }).onConflictDoNothing();
+        const created = await tx.insert(attendances)
+            .values({ eventId, userId: user.id, details: parsedDetails.data })
+            .onConflictDoNothing()
+            .returning({ userId: attendances.userId });
+        if (created.length === 0 && parsedDetails.data.length > 0) {
+            const [current] = await tx
+                .select({ details: attendances.details })
+                .from(attendances)
+                .where(and(eq(attendances.eventId, eventId), eq(attendances.userId, user.id)))
+                .for('update');
+            const merged = mergeDetails(current.details, parsedDetails.data);
+            if (!merged.ok) return merged;
+            await setDetails(tx, eventId, user.id, merged.data);
+        }
 
         return success(user.id);
     });
     if (result.ok) refresh();
     return result;
+}
+
+
+/**
+ * 参加者の追加情報を変更する。
+ *
+ * @param groupId - グループID
+ * @param eventId - イベントID
+ * @param userId - 参加者のユーザーID
+ * @param details - 変更後の追加情報（内容が空の項目は削除する）
+ */
+export async function updateMemberDetails(
+    groupId: string,
+    eventId: string,
+    userId: string,
+    details: ParticipantDetail[],
+): Promise<ActionResult> {
+    await requireEventManager(groupId, eventId);
+    const parsed = validateDetails(details);
+    if (!parsed.ok) return parsed;
+    const database = await getDatabase();
+    if (!(await setDetails(database, eventId, userId, parsed.data))) return failure('参加者が見つかりません');
+    refresh();
+    return success();
 }
 
 
@@ -392,6 +475,9 @@ async function readImportRows(form: FormData): Promise<ActionResult<{
         return failure('メールアドレス列を指定してください');
     }
 
+    const detailColumns = parseDetailColumns(form.get('detailColumns'));
+    if (!detailColumns.ok) return detailColumns;
+
     const nameColumnRaw = typeof nameColumnValue === 'string' ? nameColumnValue : '';
     const hasHeader = hasHeaderValue === null ? true : String(hasHeaderValue).toLowerCase() !== 'false';
 
@@ -429,7 +515,11 @@ async function readImportRows(form: FormData): Promise<ActionResult<{
             skipped.duplicate += 1;
         } else {
             seen.add(email.toLowerCase());
-            parsedRows.push({ email, name: name || undefined });
+            const details = validateDetails(
+                detailColumns.data.map(({ index, label }) => ({ label, value: row[index] ?? '' })),
+            );
+            if (!details.ok) return failure(`${email} の行を取り込めません: ${details.message}`);
+            parsedRows.push({ email, name: name || undefined, details: details.data });
         }
     }
 
@@ -441,10 +531,11 @@ async function readImportRows(form: FormData): Promise<ActionResult<{
 
 /**
  * CSVから参加者を一括追加する。招待メールが送信済みの場合は、追加した参加者にも送信する。
+ * すでに参加者の場合は、追加情報のみを加える（CSVで空の項目は変更しない）。
  *
  * @param groupId - グループID
  * @param eventId - イベントID
- * @param form - CSVファイル（file）、名前列（nameColumn）、メール列（emailColumn）、ヘッダー有無（hasHeader）
+ * @param form - CSVファイル（file）、名前列（nameColumn）、メール列（emailColumn）、ヘッダー有無（hasHeader）、追加情報の列（detailColumns）
  * @returns インポート結果の集計
  */
 export async function importMembers(groupId: string, eventId: string, form: FormData): Promise<ActionResult<ImportSummary>> {
@@ -471,7 +562,12 @@ export async function importMembers(groupId: string, eventId: string, form: Form
         : false;
 
     // 参加者の登録のみをトランザクションで行い、メール送信はコミット後に行う
-    const registration = await database.transaction(async (tx) => {
+    const registration = await database.transaction(async (tx): Promise<ActionResult<{
+        createdUsers: number;
+        createdAttendances: number;
+        updatedDetails: number;
+        mailTargets: Array<{ userId: string; email: string; secret: string }>;
+    }>> => {
         const existingUsers = await tx
             .select({ id: users.id, email: users.email, name: users.name })
             .from(users)
@@ -479,11 +575,28 @@ export async function importMembers(groupId: string, eventId: string, form: Form
         const userByEmail = new Map(existingUsers.map((user) => [user.email.toLowerCase(), user]));
         const existingAttendances = existingUsers.length > 0
             ? await tx
-                .select({ userId: attendances.userId, secret: attendances.secret, attendance: attendances.attendance })
+                .select({
+                    userId: attendances.userId,
+                    secret: attendances.secret,
+                    attendance: attendances.attendance,
+                    details: attendances.details,
+                })
                 .from(attendances)
                 .where(and(eq(attendances.eventId, eventId), inArray(attendances.userId, existingUsers.map((user) => user.id))))
+                .for('update')
             : [];
         const attendanceByUserId = new Map(existingAttendances.map((attendance) => [attendance.userId, attendance]));
+
+        // 一部の行だけが取り込まれないよう、書き込む前にすべての行を確認する
+        const detailUpdates: Array<{ userId: string; details: ParticipantDetail[] }> = [];
+        for (const row of parsedRows) {
+            const current = attendanceByUserId.get(userByEmail.get(row.email.toLowerCase())?.id ?? '');
+            if (!current || row.details.length === 0) continue;
+            const merged = mergeDetails(current.details, row.details);
+            if (!merged.ok) return failure(`${row.email} の行を取り込めません: ${merged.message}`);
+            detailUpdates.push({ userId: current.userId, details: merged.data });
+        }
+        for (const { userId, details } of detailUpdates) await setDetails(tx, eventId, userId, details);
 
         let createdUsers = 0;
         let createdAttendances = 0;
@@ -502,8 +615,13 @@ export async function importMembers(groupId: string, eventId: string, form: Form
             let attendance = attendanceByUserId.get(user.id);
             if (!attendance) {
                 [attendance] = await tx.insert(attendances)
-                    .values({ eventId, userId: user.id })
-                    .returning({ userId: attendances.userId, secret: attendances.secret, attendance: attendances.attendance });
+                    .values({ eventId, userId: user.id, details: row.details })
+                    .returning({
+                        userId: attendances.userId,
+                        secret: attendances.secret,
+                        attendance: attendances.attendance,
+                        details: attendances.details,
+                    });
                 attendanceByUserId.set(user.id, attendance);
                 createdAttendances += 1;
             }
@@ -514,17 +632,19 @@ export async function importMembers(groupId: string, eventId: string, form: Form
             }
         }
 
-        return { createdUsers, createdAttendances, mailTargets };
+        return success({ createdUsers, createdAttendances, updatedDetails: detailUpdates.length, mailTargets });
     });
+    if (!registration.ok) return registration;
+    const { createdUsers, createdAttendances, updatedDetails, mailTargets } = registration.data;
 
     let mailed = 0;
     let mailFailed = 0;
     let mailUndeliverable = 0;
 
-    if (event.eventMail && registration.mailTargets.length > 0) {
+    if (event.eventMail && mailTargets.length > 0) {
         const eventMail = event.eventMail;
         const customHtml = (eventMail.custom as { html?: string | null } | null)?.html ?? null;
-        const jobs = registration.mailTargets.map((target) => ({
+        const jobs = mailTargets.map((target) => ({
             key: target.userId,
             message: {
                 to: target.email,
@@ -563,8 +683,9 @@ export async function importMembers(groupId: string, eventId: string, form: Form
         dataRows,
         validRows: parsedRows.length,
         processed: parsedRows.length,
-        createdUsers: registration.createdUsers,
-        createdAttendances: registration.createdAttendances,
+        createdUsers,
+        createdAttendances,
+        updatedDetails,
         mailed,
         mailFailed,
         mailUndeliverable,

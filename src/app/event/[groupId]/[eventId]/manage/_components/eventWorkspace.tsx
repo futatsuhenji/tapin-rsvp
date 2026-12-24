@@ -65,7 +65,7 @@ function ParticipantSection({ groupId, eventId, data, canManage, canAdd }: {
     canAdd: boolean;
 }) {
     const [addMethod, setAddMethod] = useState<AddMethod | null>(null);
-    const formProperties = { groupId, eventId, mailSent: data.invitation.mailSent };
+    const formProperties = { groupId, eventId, mailSent: data.invitation.mailSent, detailLabels: data.detailLabels };
     const toggle = (method: AddMethod) => setAddMethod((previous) => (previous === method ? null : method));
 
     return (
@@ -124,7 +124,8 @@ function ParticipantSection({ groupId, eventId, data, canManage, canAdd }: {
                         groupId={groupId}
                         eventId={eventId}
                         attendees={data.attendees}
-                        canRemove={canManage}
+                        detailLabels={data.detailLabels}
+                        canEdit={canManage}
                     />
                 )}
             </div>

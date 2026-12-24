@@ -8,9 +8,13 @@ import { useState } from 'react';
 import { addMember, importMembers } from '../actions';
 import type { ImportSummary } from '../actions';
 import { sendInvitation } from '../invitation/actions';
+import CsvDetailColumns, { readCsvDetailColumns } from './csvDetailColumns';
+import type { DetailColumnDraft } from './csvDetailColumns';
+import DetailFields, { EMPTY_DETAILS_DRAFT, toDetails } from './detailFields';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Field, Input } from '@/components/ui/form';
 import { Alert, Message } from '@/components/ui/message';
+import { parseCsv, resolveColumnIndex } from '@/utils/csv';
 
 import type { SaveState } from '@/utils/uiState';
 import type { FormEvent } from 'react';
@@ -20,12 +24,15 @@ type Properties = {
     eventId: string;
     /** 招待メールを送信済みか（送信済みの場合は、追加した参加者にも自動で送信する） */
     mailSent: boolean;
+    /** イベントの参加者の追加情報に使われている項目名 */
+    detailLabels: readonly string[];
 };
 
 /** 参加者を1名ずつ追加するフォーム */
-export function AddParticipantForm({ groupId, eventId, mailSent }: Properties) {
+export function AddParticipantForm({ groupId, eventId, mailSent, detailLabels }: Properties) {
     const [email, setEmail] = useState('');
     const [name, setName] = useState('');
+    const [details, setDetails] = useState(EMPTY_DETAILS_DRAFT);
     const [state, setState] = useState<SaveState>('idle');
     const [message, setMessage] = useState('');
 
@@ -35,7 +42,13 @@ export function AddParticipantForm({ groupId, eventId, mailSent }: Properties) {
         setState('saving');
         setMessage('');
         try {
-            const result = await addMember(groupId, eventId, email.trim(), name.trim() || undefined);
+            const result = await addMember(
+                groupId,
+                eventId,
+                email.trim(),
+                name.trim() || undefined,
+                toDetails(detailLabels, details),
+            );
             if (!result.ok) {
                 setState('error');
                 setMessage(result.message);
@@ -46,6 +59,7 @@ export function AddParticipantForm({ groupId, eventId, mailSent }: Properties) {
             setMessage(`${name.trim() || email.trim()} さんを追加しました`);
             setEmail('');
             setName('');
+            setDetails(EMPTY_DETAILS_DRAFT);
         } catch (e) {
             console.error(e);
             setState('error');
@@ -55,7 +69,7 @@ export function AddParticipantForm({ groupId, eventId, mailSent }: Properties) {
 
     return (
         <form onSubmit={handleSubmit}>
-            <div className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+            <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="メールアドレス" required>
                     <Input
                         type="email"
@@ -68,10 +82,13 @@ export function AddParticipantForm({ groupId, eventId, mailSent }: Properties) {
                 <Field label="名前（任意）">
                     <Input type="text" value={name} onChange={(event) => setName(event.target.value)} placeholder="例: 山田 太郎" />
                 </Field>
-                <Button type="submit" disabled={state === 'saving' || !email.trim()}>
-                    {state === 'saving' ? '追加中…' : '追加する'}
-                </Button>
             </div>
+            <div className="mt-4">
+                <DetailFields labels={detailLabels} draft={details} onChange={setDetails} />
+            </div>
+            <Button type="submit" className="mt-4" disabled={state === 'saving' || !email.trim()}>
+                {state === 'saving' ? '追加中…' : '追加する'}
+            </Button>
             {mailSent && (
                 <Message tone="muted" className="mt-3">追加すると、招待メールが自動で送信されます。</Message>
             )}
@@ -85,6 +102,9 @@ export function AddParticipantForm({ groupId, eventId, mailSent }: Properties) {
 /** CSVファイルから参加者をまとめて追加するフォーム */
 export function ImportParticipantsForm({ groupId, eventId, mailSent }: Properties) {
     const [file, setFile] = useState<File | null>(null);
+    /** 読み取ったCSVの行（読み取れない場合は空） */
+    const [rows, setRows] = useState<string[][]>([]);
+    const [detailColumns, setDetailColumns] = useState<readonly DetailColumnDraft[]>([]);
     const [hasHeader, setHasHeader] = useState(true);
     const [nameColumn, setNameColumn] = useState('1');
     const [emailColumn, setEmailColumn] = useState('2');
@@ -93,6 +113,23 @@ export function ImportParticipantsForm({ groupId, eventId, mailSent }: Propertie
     const [summary, setSummary] = useState<ImportSummary | null>(null);
     // ファイルの選択欄は値を書き換えられないため、取り込み後に作り直して空にする
     const [inputKey, setInputKey] = useState(0);
+
+    const header = hasHeader ? rows[0] : undefined;
+    const reservedIndexes = new Set([resolveColumnIndex(nameColumn, header), resolveColumnIndex(emailColumn, header)]);
+    const selectableColumns = readCsvDetailColumns(rows, hasHeader).filter(({ index }) => !reservedIndexes.has(index));
+
+    const handleFileChange = async (selected: File | null) => {
+        setFile(selected);
+        setRows([]);
+        setDetailColumns([]);
+        if (!selected) return;
+        try {
+            setRows(parseCsv(await selected.text()));
+        } catch (e) {
+            // 形式の誤りは、取り込み時にサーバーから伝える
+            console.error(e);
+        }
+    };
 
     const handleSubmit = async (event: FormEvent) => {
         event.preventDefault();
@@ -106,6 +143,9 @@ export function ImportParticipantsForm({ groupId, eventId, mailSent }: Propertie
             form.set('hasHeader', hasHeader ? 'true' : 'false');
             form.set('nameColumn', nameColumn.trim());
             form.set('emailColumn', emailColumn.trim());
+            form.set('detailColumns', JSON.stringify(
+                detailColumns.filter(({ index }) => selectableColumns.some((column) => column.index === index)),
+            ));
             const result = await importMembers(groupId, eventId, form);
             if (!result.ok) {
                 setState('error');
@@ -114,7 +154,7 @@ export function ImportParticipantsForm({ groupId, eventId, mailSent }: Propertie
             }
             setState('saved');
             setSummary(result.data);
-            setFile(null);
+            void handleFileChange(null);
             setInputKey((previous) => previous + 1);
         } catch (e) {
             console.error(e);
@@ -131,7 +171,7 @@ export function ImportParticipantsForm({ groupId, eventId, mailSent }: Propertie
                         key={inputKey}
                         type="file"
                         accept=".csv,text/csv"
-                        onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+                        onChange={(event) => void handleFileChange(event.target.files?.[0] ?? null)}
                         className="block min-h-11 w-full text-sm file:mr-3 file:min-h-11 file:rounded-md file:border file:border-solid file:border-input file:bg-card file:px-4 file:font-bold hover:file:bg-muted"
                     />
                 </Field>
@@ -146,7 +186,14 @@ export function ImportParticipantsForm({ groupId, eventId, mailSent }: Propertie
                 </Button>
             </div>
             <div className="mt-3 space-y-1">
-                <Checkbox checked={hasHeader} onChange={(event) => setHasHeader(event.target.checked)}>
+                <Checkbox
+                    checked={hasHeader}
+                    onChange={(event) => {
+                        setHasHeader(event.target.checked);
+                        // 項目名の初期値が見出しの有無によって変わるため、選び直す
+                        setDetailColumns([]);
+                    }}
+                >
                     1行目は見出し
                 </Checkbox>
                 <Message tone="muted">
@@ -154,6 +201,9 @@ export function ImportParticipantsForm({ groupId, eventId, mailSent }: Propertie
                     {mailSent && '追加した参加者には、招待メールが自動で送信されます。'}
                 </Message>
             </div>
+            {selectableColumns.length > 0 && (
+                <CsvDetailColumns columns={selectableColumns} selected={detailColumns} onChange={setDetailColumns} />
+            )}
             <div role="status">
                 {error && <Message tone="error" className="mt-3">{error}</Message>}
                 {summary && <ImportResult summary={summary} />}
@@ -171,6 +221,7 @@ function ImportResult({ summary }: { summary: ImportSummary }) {
             </p>
             <p>
                 新規ユーザー {summary.createdUsers} 件、新規の出欠 {summary.createdAttendances} 件、
+                {summary.updatedDetails > 0 && `登録済みの参加者への情報の追加 ${summary.updatedDetails} 件、`}
                 スキップ {skipped} 件、招待メールの送信 {summary.mailed} 件
             </p>
             {summary.mailFailed > 0 && (
