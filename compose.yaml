@@ -5,15 +5,15 @@ services:
     restart: always
     environment:
       POSTGRES_USER: tapin
-      POSTGRES_DB: tapin_attendance
+      POSTGRES_DB: tapin_rsvp
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       TZ: Asia/Tokyo
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
     secrets:
       - postgres_password
     networks:
-      - db
+      - db/data
   valkey:
     image: valkey/valkey:9-alpine@sha256:c8e2d17498838af5d91e12eb7c11220b3434a7b7131a333e3af52ad5e0b80882
     restart: always
@@ -52,7 +52,7 @@ services:
       - database_url
       - valkey_url
     ports:
-      - 3000:3000
+      #- 3000:3000
     networks:
       - app
       - db

@@ -178,4 +178,4 @@ dist
 
 /.secrets/
 !/.secrets/*.sample
-/compose.override.yml
+/compose.override.yaml
