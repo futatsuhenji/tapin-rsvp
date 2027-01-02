@@ -10,6 +10,7 @@ import ScheduleSection from './_components/scheduleSection';
 import SurveySection from './_components/surveySection';
 import EventParticipantPage from './client';
 import type { AttendancePayload, AttendanceStatus, EventPayload, ManageInfo } from './client';
+import Advertisement from '@/components/advertisement';
 import { AttendanceType } from '@/db/enums';
 import { attendances, events, users } from '@/db/schema';
 import { getDatabase } from '@/lib/database';
@@ -221,6 +222,7 @@ export default async function EventParticipantRoute({
             surveySection={requester && initialAttendance && (
                 <SurveySection groupId={groupId} eventId={eventId} userId={requester.userId} />
             )}
+            advertisement={<Advertisement placement="event" />}
         />
     );
 }

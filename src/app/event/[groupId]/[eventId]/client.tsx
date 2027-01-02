@@ -70,6 +70,7 @@ export default function EventParticipantPage({
     isAttendancePending,
     scheduleSection,
     surveySection,
+    advertisement,
 }: {
     groupId: string;
     eventId: string;
@@ -85,6 +86,8 @@ export default function EventParticipantPage({
     scheduleSection?: ReactNode;
     /** 回答できるアンケートの案内（サーバーで描画したもの） */
     surveySection?: ReactNode;
+    /** ページの最下部に置く広告枠 */
+    advertisement?: ReactNode;
     onAttendanceSave: (groupId: string, eventId: string, status: AttendanceStatus, comment: string) => Promise<AttendancePayload | null>;
 }) {
     const [event] = useState<EventPayload>(initialEvent);
@@ -319,6 +322,8 @@ export default function EventParticipantPage({
                     </Card>
                 )}
             </div>
+
+            {advertisement}
         </Page>
     );
 }
