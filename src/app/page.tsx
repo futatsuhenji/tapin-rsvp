@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 KATO Hayate <dev@hayatek.jp>
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import Advertisement from '@/components/advertisement';
 import { Page } from '@/components/page';
 import { ButtonLink } from '@/components/ui/button';
 
@@ -52,6 +53,8 @@ export default function TopPage() {
                     ))}
                 </ol>
             </section>
+
+            <Advertisement placement="top" />
         </Page>
     );
 }
